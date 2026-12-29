@@ -46,10 +46,7 @@ impl MockBackend {
 
     /// Returns a clone of recorded mock calls.
     pub fn snapshot(&self) -> MockState {
-        self.state
-            .lock()
-            .expect("mock mutex poisoned")
-            .clone()
+        self.state.lock().expect("mock mutex poisoned").clone()
     }
 }
 
@@ -89,18 +86,12 @@ impl DramHal for MockBackend {
     }
 
     fn synchronize(&self, _cmd: &ResolvedHwCommand, _base_ticks: u64) -> Result<(), HalError> {
-        self.state
-            .lock()
-            .expect("mock mutex poisoned")
-            .sync_calls += 1;
+        self.state.lock().expect("mock mutex poisoned").sync_calls += 1;
         Ok(())
     }
 
     fn save_to_flash(&self) -> Result<(), HalError> {
-        self.state
-            .lock()
-            .expect("mock mutex poisoned")
-            .flash_saves += 1;
+        self.state.lock().expect("mock mutex poisoned").flash_saves += 1;
         Ok(())
     }
 

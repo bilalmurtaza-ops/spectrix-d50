@@ -302,7 +302,12 @@ fn apply_hw_com(
         let hr = unsafe {
             if use_basic {
                 let fn_set: FnSetEffect = dev.vtable_slot(4);
-                fn_set(dev.0, cmd.hal_effect_id, colors.as_ptr(), colors.len() as u32)
+                fn_set(
+                    dev.0,
+                    cmd.hal_effect_id,
+                    colors.as_ptr(),
+                    colors.len() as u32,
+                )
             } else {
                 let fn_opt: FnSetEffectOptSpeed = dev.vtable_slot(6);
                 fn_opt(

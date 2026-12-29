@@ -2,7 +2,9 @@
 
 use crate::HalError;
 use std::time::Duration;
-use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, GetLastError, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0,
+};
 use windows_sys::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
 
 /// Global mutex shared by ENE HAL, ASUS Aura, OpenRGB, HWiNFO, and CPU-Z.

@@ -85,9 +85,7 @@ impl UiSession {
 
 fn webview_data_dir() -> PathBuf {
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
-        return PathBuf::from(local)
-            .join("SpectrixD50")
-            .join("webview2");
+        return PathBuf::from(local).join("SpectrixD50").join("webview2");
     }
     std::env::temp_dir().join("SpectrixD50-webview2")
 }

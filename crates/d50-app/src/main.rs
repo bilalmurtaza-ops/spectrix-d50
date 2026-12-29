@@ -191,13 +191,7 @@ fn run_desktop_app(args: &CliArgs) -> ExitCode {
                     ..
                 })
                 | AppEvent::ShowFromSecondaryLaunch => {
-                    show_or_create_ui(
-                        &mut ui_session,
-                        &ui_visible,
-                        &preview_wake,
-                        target,
-                        &proxy,
-                    );
+                    show_or_create_ui(&mut ui_session, &ui_visible, &preview_wake, target, &proxy);
                 }
                 AppEvent::TrayIcon(_) => {}
                 AppEvent::Menu(menu_evt) => {

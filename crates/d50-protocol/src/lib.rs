@@ -14,8 +14,8 @@ pub mod spd;
 pub use color::{Hsl, Rgb, DEFAULT_SWATCHES, SPECTRUM_STOPS};
 pub use effect::{
     CanvasConfig, CanvasMode, HardwareConfig, HardwareMode, LightingMode, LinearDirection,
-    ResolvedHwCommand, WaveDirection, DIRECT_FPS, LEDS_PER_STICK, MAX_STICKS,
-    SYNC_INTERVAL_MS, TICKS_PER_MS,
+    ResolvedHwCommand, WaveDirection, DIRECT_FPS, LEDS_PER_STICK, MAX_STICKS, SYNC_INTERVAL_MS,
+    TICKS_PER_MS,
 };
 pub use ene::{EneChipVariant, EneConfigRegisters};
 pub use spd::{parse_ddr4_spd, SpdError, SpdModuleInfo, SpdTimingProfile};

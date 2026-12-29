@@ -321,9 +321,15 @@ mod tests {
 
     #[test]
     fn rejects_short_or_non_ddr4_spd() {
-        assert!(matches!(parse_ddr4_spd(&[0; 100]), Err(SpdError::TooShort(100))));
+        assert!(matches!(
+            parse_ddr4_spd(&[0; 100]),
+            Err(SpdError::TooShort(100))
+        ));
         let mut ddr5 = [0u8; DDR4_SPD_LEN];
         ddr5[2] = 0x12;
-        assert!(matches!(parse_ddr4_spd(&ddr5), Err(SpdError::NotDdr4(0x12))));
+        assert!(matches!(
+            parse_ddr4_spd(&ddr5),
+            Err(SpdError::NotDdr4(0x12))
+        ));
     }
 }

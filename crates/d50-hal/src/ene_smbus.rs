@@ -86,7 +86,8 @@ impl PawnIoSmbusBackend {
             let reg = base_reg + (chunk_idx * MAX_SMBUS_BLOCK) as u16;
             self.bus
                 .write_word_data(addr7, SMBUS_CMD_SET_REG_PTR, reg.swap_bytes())?;
-            self.bus.write_block_data(addr7, SMBUS_CMD_WRITE_BLOCK, chunk)?;
+            self.bus
+                .write_block_data(addr7, SMBUS_CMD_WRITE_BLOCK, chunk)?;
         }
         Ok(())
     }

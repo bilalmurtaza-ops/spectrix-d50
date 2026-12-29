@@ -464,7 +464,10 @@ mod tests {
             let mut cfg = base.clone();
             cfg.wave_direction = dir;
             let cmd = resolve_hardware_command(&cfg);
-            assert_eq!((cmd.hal_effect_id, cmd.direction, cmd.phase_shift_ticks), (id, hw_dir, shift));
+            assert_eq!(
+                (cmd.hal_effect_id, cmd.direction, cmd.phase_shift_ticks),
+                (id, hw_dir, shift)
+            );
             assert_eq!(cmd.speed_i8, -1);
             assert!(cmd.needs_sync);
             assert!(cmd.is_rainbow);

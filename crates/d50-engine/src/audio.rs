@@ -168,9 +168,8 @@ fn run_wasapi_loop(
             let mut flags = 0u32;
 
             // SAFETY: Acquires read buffer from WASAPI capture ring.
-            let hr = unsafe {
-                capture.GetBuffer(&mut data_ptr, &mut frames, &mut flags, None, None)
-            };
+            let hr =
+                unsafe { capture.GetBuffer(&mut data_ptr, &mut frames, &mut flags, None, None) };
             if hr.is_err() {
                 break;
             }
@@ -185,7 +184,15 @@ fn run_wasapi_loop(
                 let byte_len = frame_count.saturating_mul(block_align);
                 // SAFETY: `data_ptr` is valid for `frame_count * block_align` bytes until `ReleaseBuffer`.
                 let raw = unsafe { std::slice::from_raw_parts(data_ptr, byte_len) };
-                push_pcm_to_ring(raw, frame_count, channels, block_align, bits_per_sample, &mut ring, &mut ring_pos);
+                push_pcm_to_ring(
+                    raw,
+                    frame_count,
+                    channels,
+                    block_align,
+                    bits_per_sample,
+                    &mut ring,
+                    &mut ring_pos,
+                );
             }
 
             // SAFETY: Releases capture buffer back to WASAPI.
@@ -347,7 +354,15 @@ mod tests {
             *s = (TAU * 2.0 * i as f32 / FFT_SIZE as f32).sin();
         }
         let bands = compute_8band_spectrum(&samples);
-        assert!(bands[1] > 0.6, "expected strong energy in band 1, got {:?}", bands);
-        assert!(bands[7] < 0.05, "expected near-zero treble energy, got {:?}", bands);
+        assert!(
+            bands[1] > 0.6,
+            "expected strong energy in band 1, got {:?}",
+            bands
+        );
+        assert!(
+            bands[7] < 0.05,
+            "expected near-zero treble energy, got {:?}",
+            bands
+        );
     }
 }

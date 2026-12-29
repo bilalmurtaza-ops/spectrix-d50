@@ -76,7 +76,11 @@ pub fn parse_raw_smbios_table(raw: &[u8]) -> Vec<SmbiosMemoryDevice> {
                 .iter()
                 .position(|&b| b == 0)
                 .map_or(data.len(), |idx| str_pos + idx);
-            strings.push(String::from_utf8_lossy(&data[str_pos..end]).trim().to_string());
+            strings.push(
+                String::from_utf8_lossy(&data[str_pos..end])
+                    .trim()
+                    .to_string(),
+            );
             str_pos = (end + 1).min(data.len());
         }
 

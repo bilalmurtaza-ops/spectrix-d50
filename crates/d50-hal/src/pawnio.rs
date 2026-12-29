@@ -16,15 +16,8 @@ use windows_sys::Win32::Foundation::HANDLE;
 
 type FnPawnIoOpen = unsafe extern "C" fn(*mut HANDLE) -> i32;
 type FnPawnIoLoad = unsafe extern "C" fn(HANDLE, *const u8, usize) -> i32;
-type FnPawnIoExecute = unsafe extern "C" fn(
-    HANDLE,
-    *const i8,
-    *const u64,
-    usize,
-    *mut u64,
-    usize,
-    *mut usize,
-) -> i32;
+type FnPawnIoExecute =
+    unsafe extern "C" fn(HANDLE, *const i8, *const u64, usize, *mut u64, usize, *mut usize) -> i32;
 type FnPawnIoClose = unsafe extern "C" fn(HANDLE) -> i32;
 
 const HR_ACCESS_DENIED: i32 = 0x8007_0005u32 as i32;
@@ -201,7 +194,13 @@ impl PawnIoI801 {
     pub fn write_byte_data(&self, addr7: u8, command: u8, value: u8) -> Result<(), HalError> {
         let mut payload = [0u8; 34];
         payload[0] = value;
-        self.xfer(addr7, SMBUS_WRITE, command, SmbusProto::ByteData, Some(&payload))?;
+        self.xfer(
+            addr7,
+            SMBUS_WRITE,
+            command,
+            SmbusProto::ByteData,
+            Some(&payload),
+        )?;
         Ok(())
     }
 
@@ -211,7 +210,13 @@ impl PawnIoI801 {
         let le = word.to_le_bytes();
         payload[0] = le[0];
         payload[1] = le[1];
-        self.xfer(addr7, SMBUS_WRITE, command, SmbusProto::WordData, Some(&payload))?;
+        self.xfer(
+            addr7,
+            SMBUS_WRITE,
+            command,
+            SmbusProto::WordData,
+            Some(&payload),
+        )?;
         Ok(())
     }
 
