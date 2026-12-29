@@ -171,7 +171,13 @@ fn run_wasapi_loop(
 
             // SAFETY: Acquires read buffer from WASAPI capture ring.
             let hr = unsafe {
-                capture.GetBuffer(&raw mut data_ptr, &raw mut frames, &raw mut flags, None, None)
+                capture.GetBuffer(
+                    &raw mut data_ptr,
+                    &raw mut frames,
+                    &raw mut flags,
+                    None,
+                    None,
+                )
             };
             if hr.is_err() {
                 break;
