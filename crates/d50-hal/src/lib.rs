@@ -168,7 +168,7 @@ pub fn create_backend(kind: BackendKind) -> Result<Box<dyn DramHal>, HalError> {
 pub fn is_process_elevated() -> bool {
     let mut token: HANDLE = std::ptr::null_mut();
     // SAFETY: `GetCurrentProcess` returns a pseudo-handle; `token` is a valid out pointer.
-    let opened = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) };
+    let opened = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token) };
     if opened == 0 || token.is_null() {
         return false;
     }
@@ -179,9 +179,9 @@ pub fn is_process_elevated() -> bool {
         GetTokenInformation(
             token,
             TokenElevation,
-            (&mut elevation as *mut TOKEN_ELEVATION).cast(),
+            (&raw mut elevation).cast(),
             std::mem::size_of::<TOKEN_ELEVATION>() as u32,
-            &mut returned_len,
+            &raw mut returned_len,
         )
     };
     // SAFETY: `token` was opened above.
@@ -201,7 +201,7 @@ pub fn is_xpg_prime_running() -> bool {
 
     let mut found = false;
     // SAFETY: `snap` and `entry` with initialized `dwSize` are valid.
-    if unsafe { Process32FirstW(snap, &mut entry) } != 0 {
+    if unsafe { Process32FirstW(snap, &raw mut entry) } != 0 {
         loop {
             let end = entry
                 .szExeFile
@@ -214,7 +214,7 @@ pub fn is_xpg_prime_running() -> bool {
                 break;
             }
             // SAFETY: `snap` and `entry` remain valid for enumeration.
-            if unsafe { Process32NextW(snap, &mut entry) } == 0 {
+            if unsafe { Process32NextW(snap, &raw mut entry) } == 0 {
                 break;
             }
         }

@@ -18,8 +18,8 @@ use windows_sys::Win32::System::Com::{
 };
 
 // Verified against `AacHal_x64.dll` and `ene_hal_wrapper.node`:
-const CLSID_ENE_DRAM_AIO: GUID = GUID::from_u128(0x84D8_717B_4E1F_4607_9C1A_14E1BDB7B675);
-const IID_IAAC_LED_DEVICE_HAL: GUID = GUID::from_u128(0xF2C8_D5B4_3854_4325_8A4F_FD7C5072E3B9);
+const CLSID_ENE_DRAM_AIO: GUID = GUID::from_u128(0x84D8_717B_4E1F_4607_9C1A_14E1_BDB7_B675);
+const IID_IAAC_LED_DEVICE_HAL: GUID = GUID::from_u128(0xF2C8_D5B4_3854_4325_8A4F_FD7C_5072_E3B9);
 
 type FnRelease = unsafe extern "system" fn(*mut c_void) -> u32;
 type FnEnumerate = unsafe extern "system" fn(*mut c_void, *mut *mut c_void, *mut u32) -> HRESULT;
@@ -51,7 +51,7 @@ impl EneComBackend {
 
         let worker = thread::Builder::new()
             .name("ene-com-worker".to_string())
-            .spawn(move || com_worker_main(init_tx, cmd_rx))
+            .spawn(move || com_worker_main(&init_tx, &cmd_rx))
             .map_err(|e| HalError::ComUnavailable(e.to_string()))?;
 
         let sticks = init_rx.recv().map_err(|_| HalError::WorkerClosed)??;
@@ -137,8 +137,8 @@ impl ComPtr {
     unsafe fn vtable_slot<T: Copy>(&self, index: usize) -> T {
         // SAFETY: Caller guarantees `self.0` points to a valid COM object with at least `index + 1` slots.
         unsafe {
-            let vtbl = *(self.0 as *const *const *const c_void);
-            let slot_ptr = vtbl.add(index) as *const T;
+            let vtbl = *self.0.cast::<*const *const c_void>();
+            let slot_ptr = vtbl.add(index).cast::<T>();
             *slot_ptr
         }
     }
@@ -165,7 +165,10 @@ impl Drop for ComInitGuard {
     }
 }
 
-fn com_worker_main(init_tx: Sender<Result<Vec<StickInfo>, HalError>>, cmd_rx: Receiver<ComMsg>) {
+fn com_worker_main(
+    init_tx: &Sender<Result<Vec<StickInfo>, HalError>>,
+    cmd_rx: &Receiver<ComMsg>,
+) {
     // SAFETY: Initialize COM MTA on this dedicated worker thread.
     let init_hr = unsafe { CoInitializeEx(null_mut(), COINIT_MULTITHREADED as u32) };
     if init_hr < 0 {
@@ -185,7 +188,7 @@ fn com_worker_main(init_tx: Sender<Result<Vec<StickInfo>, HalError>>, cmd_rx: Re
             null_mut(),
             CLSCTX_INPROC_SERVER,
             &IID_IAAC_LED_DEVICE_HAL,
-            &mut hal_raw,
+            &raw mut hal_raw,
         )
     };
     if hr < 0 || hal_raw.is_null() {
@@ -201,7 +204,7 @@ fn com_worker_main(init_tx: Sender<Result<Vec<StickInfo>, HalError>>, cmd_rx: Re
     // SAFETY: `IAacLedDeviceHal::Enumerate` is vtable slot 3; `null_mut()` queries device count.
     let count_hr = unsafe {
         let enum_fn: FnEnumerate = hal.vtable_slot(3);
-        enum_fn(hal.0, null_mut(), &mut count)
+        enum_fn(hal.0, null_mut(), &raw mut count)
     };
     if count_hr < 0 || count == 0 {
         let _ = init_tx.send(Err(HalError::NoDevicesFound));
@@ -212,7 +215,7 @@ fn com_worker_main(init_tx: Sender<Result<Vec<StickInfo>, HalError>>, cmd_rx: Re
     // SAFETY: `raw_devs` has capacity `count`; COM fills `IAacLedDevice*` interfaces.
     let enum_hr = unsafe {
         let enum_fn: FnEnumerate = hal.vtable_slot(3);
-        enum_fn(hal.0, raw_devs.as_mut_ptr(), &mut count)
+        enum_fn(hal.0, raw_devs.as_mut_ptr(), &raw mut count)
     };
     if enum_hr < 0 {
         let _ = init_tx.send(Err(HalError::ComCall {
@@ -263,7 +266,7 @@ fn query_stick_capability(dev: &ComPtr, idx: usize) -> StickInfo {
     // SAFETY: `IAacLedDevice::GetCapability` is vtable slot 3.
     let hr = unsafe {
         let get_cap: FnGetCapability = dev.vtable_slot(3);
-        get_cap(dev.0, &mut bstr)
+        get_cap(dev.0, &raw mut bstr)
     };
     if hr >= 0 && !bstr.is_null() {
         // SAFETY: `bstr` is a valid COM BSTR returned by `GetCapability` and freed below.
@@ -371,7 +374,7 @@ fn sync_com(devs: &[ComPtr], cmd: &ResolvedHwCommand, base_ticks: u64) -> Result
         base_ticks
     };
     for (idx, dev) in devs.iter().enumerate() {
-        let shift = i64::from(cmd.phase_shift_ticks) * (idx as i64);
+        let shift = i64::from(cmd.phase_shift_ticks) * i64::try_from(idx).unwrap_or(0);
         let tick = base.saturating_add_signed(shift);
         // SAFETY: `IAacLedDevice::Synchronize` is vtable slot 5.
         let hr = unsafe {

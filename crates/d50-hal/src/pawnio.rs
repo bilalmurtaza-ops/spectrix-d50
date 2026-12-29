@@ -82,7 +82,7 @@ impl PawnIoI801 {
 
         let mut handle: HANDLE = std::ptr::null_mut();
         // SAFETY: `handle` is valid out pointer.
-        let hr = unsafe { fn_open(&mut handle) };
+        let hr = unsafe { fn_open(&raw mut handle) };
         if hr == HR_ACCESS_DENIED {
             return Err(HalError::ElevationRequired);
         }
@@ -150,7 +150,7 @@ impl PawnIoI801 {
                 in_buf.len(),
                 out_buf.as_mut_ptr(),
                 out_buf.len(),
-                &mut return_size,
+                &raw mut return_size,
             )
         };
         if hr < 0 {

@@ -20,22 +20,25 @@ impl Drop for HkeyGuard {
     }
 }
 
+fn open_run_key(access: u32) -> Option<HkeyGuard> {
+    let subkey: Vec<u16> = RUN_SUBKEY.encode_utf16().collect();
+    let mut hkey: HKEY = std::ptr::null_mut();
+    // SAFETY: `subkey` is NUL-terminated UTF-16.
+    let rc = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, access, &raw mut hkey) };
+    (rc == ERROR_SUCCESS).then_some(HkeyGuard(hkey))
+}
+
 /// Enables or disables launching `spectrix-d50.exe --minimized` at Windows user sign-in.
 pub fn set_start_with_windows(enabled: bool) -> Result<(), String> {
     let subkey: Vec<u16> = RUN_SUBKEY.encode_utf16().collect();
     let val_name: Vec<u16> = VALUE_NAME.encode_utf16().collect();
 
     if !enabled {
-        let mut hkey: HKEY = std::ptr::null_mut();
-        // SAFETY: `subkey` is NUL-terminated UTF-16.
-        let rc =
-            unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_WRITE, &mut hkey) };
-        if rc != ERROR_SUCCESS {
+        let Some(guard) = open_run_key(KEY_WRITE) else {
             return Ok(());
-        }
-        let _guard = HkeyGuard(hkey);
+        };
         // SAFETY: Deletes existing value if present; ignoring non-existent entry.
-        let _ = unsafe { RegDeleteValueW(hkey, val_name.as_ptr()) };
+        let _ = unsafe { RegDeleteValueW(guard.0, val_name.as_ptr()) };
         return Ok(());
     }
 
@@ -55,7 +58,7 @@ pub fn set_start_with_windows(enabled: bool) -> Result<(), String> {
             REG_OPTION_NON_VOLATILE,
             KEY_WRITE,
             std::ptr::null(),
-            &mut hkey,
+            &raw mut hkey,
             std::ptr::null_mut(),
         )
     };
@@ -83,26 +86,21 @@ pub fn set_start_with_windows(enabled: bool) -> Result<(), String> {
 
 /// Checks whether the `SpectrixD50Controller` entry currently exists in HKCU Run.
 pub fn is_start_with_windows_enabled() -> bool {
-    let subkey: Vec<u16> = RUN_SUBKEY.encode_utf16().collect();
-    let val_name: Vec<u16> = VALUE_NAME.encode_utf16().collect();
-    let mut hkey: HKEY = std::ptr::null_mut();
-    // SAFETY: `subkey` is NUL-terminated UTF-16.
-    let rc = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey) };
-    if rc != ERROR_SUCCESS {
+    let Some(guard) = open_run_key(KEY_READ) else {
         return false;
-    }
-    let _guard = HkeyGuard(hkey);
+    };
+    let val_name: Vec<u16> = VALUE_NAME.encode_utf16().collect();
 
     let mut data_len = 0u32;
     // SAFETY: Queries size of Run entry without allocating buffer.
     let q_rc = unsafe {
         RegQueryValueExW(
-            hkey,
+            guard.0,
             val_name.as_ptr(),
             std::ptr::null_mut(),
             std::ptr::null_mut(),
             std::ptr::null_mut(),
-            &mut data_len,
+            &raw mut data_len,
         )
     };
     q_rc == ERROR_SUCCESS && data_len > 0
