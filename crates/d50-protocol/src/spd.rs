@@ -194,10 +194,10 @@ fn decode_jedec_base_profile(bytes: &[u8]) -> Option<SpdTimingProfile> {
     let trcd_ps = timing_ps(bytes[25], bytes[122]);
     let trp_ps = timing_ps(bytes[26], bytes[121]);
     let tras_mtb = (u16::from(bytes[27] & 0x0F) << 8) | u16::from(bytes[28]);
-    let trc_mtb = (u16::from((bytes[27] >> 4) & 0x0F) << 8) | u16::from(bytes[29]);
+    let coarse_units = (u16::from((bytes[27] >> 4) & 0x0F) << 8) | u16::from(bytes[29]);
     let tras_ps = i32::from(tras_mtb) * 125;
-    let trc_ftb = i8::from_ne_bytes([bytes[120]]);
-    let row_cycle_ps = i32::from(trc_mtb) * 125 + i32::from(trc_ftb);
+    let fine_offset = i8::from_ne_bytes([bytes[120]]);
+    let row_cycle_ps = i32::from(coarse_units) * 125 + i32::from(fine_offset);
     let freq = tck_ps_to_mts(tck_ps);
 
     Some(SpdTimingProfile {
@@ -233,10 +233,10 @@ fn decode_xmp2_profile(bytes: &[u8], base: usize, label: &str) -> Option<SpdTimi
 
     let upper = bytes[base + 11];
     let tras_mtb = (u16::from(upper & 0x0F) << 8) | u16::from(bytes[base + 12]);
-    let trc_mtb = (u16::from((upper >> 4) & 0x0F) << 8) | u16::from(bytes[base + 13]);
+    let coarse_units = (u16::from((upper >> 4) & 0x0F) << 8) | u16::from(bytes[base + 13]);
     let tras_ps = i32::from(tras_mtb) * 125;
-    let trc_ftb = i8::from_ne_bytes([bytes[base + 34]]);
-    let row_cycle_ps = i32::from(trc_mtb) * 125 + i32::from(trc_ftb);
+    let fine_offset = i8::from_ne_bytes([bytes[base + 34]]);
+    let row_cycle_ps = i32::from(coarse_units) * 125 + i32::from(fine_offset);
 
     Some(SpdTimingProfile {
         name: label.to_string(),
