@@ -1,0 +1,35 @@
+[package]
+name = "d50-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Ultra-lightweight tray, CLI, and WebView2 controller for ADATA XPG SPECTRIX D50 DDR4 RGB RAM"
+
+[[bin]]
+name = "spectrix-d50"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+d50-engine = { workspace = true }
+d50-hal = { workspace = true }
+d50-protocol = { workspace = true }
+rfd = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tao = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tray-icon = { workspace = true }
+wry = { workspace = true }
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Console",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+] }
+
+[lints]
+workspace = true

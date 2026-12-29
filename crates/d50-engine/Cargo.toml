@@ -1,0 +1,25 @@
+[package]
+name = "d50-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Deterministic lighting scheduler, 9 Canvas software effects, on-demand WASAPI loopback audio FFT, and atomic profile management"
+
+[dependencies]
+d50-hal = { workspace = true }
+d50-protocol = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+] }
+
+[lints]
+workspace = true
