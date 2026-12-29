@@ -283,13 +283,14 @@ mod tests {
         let p1 = 393;
         spd[p1] = 0xA3; // 1.35 V
         spd[p1 + 3] = 5; // 5 * 125 = 625 ps
-        spd[p1 + 38] = (-70i8) as u8; // -70 ps => 555 ps (1801.8 MHz -> 3600 MT/s)
-        spd[p1 + 8] = 80; // tAA = 10.00 ns => 18 cycles @ 555 ps
+        spd[p1 + 38] = (-69i8) as u8; // -69 ps => 556 ps (1798.6 MHz -> 3600 MT/s JEDEC bin)
+        spd[p1 + 8] = 80; // tAA = 10.00 ns => 18 cycles @ 556 ps
         spd[p1 + 9] = 89; // tRCD = 11.125 ns => 20 cycles
         spd[p1 + 10] = 89; // tRP = 11.125 ns => 20 cycles
         spd[p1 + 11] = 0x10; // tRC upper = 1 (256)
-        spd[p1 + 12] = 187; // tRAS = 23.375 ns => 42 cycles
-        spd[p1 + 13] = 20; // tRC = 276 * 125 = 34.5 ns => 62 cycles
+        spd[p1 + 12] = 186; // tRAS = 186 * 125 = 23.25 ns => 42 cycles
+        spd[p1 + 13] = 20; // tRC = 276 * 125 - 56 = 34.444 ns => 62 cycles
+        spd[p1 + 34] = (-56i8) as u8;
 
         spd
     }
