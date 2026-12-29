@@ -68,7 +68,7 @@ impl UiSession {
         })
     }
 
-    /// Evaluates a safe host-generated JavaScript snippet inside the WebView.
+    /// Evaluates a safe host-generated JavaScript snippet inside the `WebView`.
     pub fn eval_js(&self, js: &str) {
         if let Err(err) = self.webview.evaluate_script(js) {
             tracing::warn!("WebView2 evaluate_script failed: {err}");

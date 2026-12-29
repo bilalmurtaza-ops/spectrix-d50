@@ -273,14 +273,9 @@ fn apply_cli_lighting(hal: &dyn DramHal, lighting: &LightingMode) -> Result<(), 
         LightingMode::Canvas(canvas) => {
             let stick_count = hal.sticks().len().max(2);
             let frame = d50_engine::render_canvas_frame(canvas, 0.0, &[0.0; 8]);
-            let mut frames = Vec::with_capacity(stick_count);
-            for stick in 0..stick_count {
-                let arr = if stick < 2 {
-                    frame[stick]
-                } else {
-                    [Rgb::BLACK; d50_protocol::LEDS_PER_STICK]
-                };
-                frames.push(arr);
+            let mut frames = vec![[Rgb::BLACK; d50_protocol::LEDS_PER_STICK]; stick_count];
+            for (dst, src) in frames.iter_mut().zip(frame.iter()) {
+                *dst = *src;
             }
             hal.apply_direct_frame(&frames).map_err(|e| e.to_string())
         }
