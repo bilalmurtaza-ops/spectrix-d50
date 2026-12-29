@@ -8,17 +8,18 @@ Built as a clean-room architectural replacement after a deep binary and Electron
 
 ## Comparison: XPG Prime v1.8.0.0 vs `spectrix-d50`
 
-| Metric / Capability | XPG Prime v1.8.0.0 (Audited) | `spectrix-d50` (This Project) |
+| Metric / Capability | XPG Prime v1.8.0.0 (Audited) | `spectrix-d50` (Measured v1.0.0) |
 |---|---|---|
-| **Installed + AppData Footprint** | `1,005.72 MB` (`709.29 MB` `app.asar`) | Single standalone `.exe` (measured in CI/Release) + `54.8 KB` embedded UI bundle |
+| **Installed + AppData Footprint** | `1,005.72 MB` (`709.29 MB` `app.asar` + `163.14 MB` AppData) | **`1.65 MB`** (`1,729,024 B`) single `.exe` + **`793 B`** `profiles.json` (`54.8 KB` embedded UI bundle) |
 | **Runtime Architecture** | Electron + Angular 9 + Node.js native `.node` addons + `xpgservice.exe` | Native Rust (`tao` + `wry` Edge WebView2) + zero-framework strict TypeScript |
-| **WebView Idle Overhead (Minimized to Tray)** | Persistent Chromium renderer + helper processes | Destroys `WebView2` completely when closed to tray; controller blocks on kernel event |
+| **Idle Tray Footprint (`--minimized`)** | Persistent Chromium renderer + helper processes | **`2.88 MB` Private** (`14.14 MB` Working Set), **`0` WebView2 child processes**, **`0.00 s` CPU** over 5 s |
 | **Static Mode SMBus Polling Bug** | Polls `Synchronize()` every `850 ms` forever (`ENE_HAL.js:319` `undefined < 2` bug) | `0` wakeups (`recv()` blocks infinitely in `Static` and `Off` modes) |
 | **Hardware Lighting Modes** | 6 DRAM modes + `Off` + `Hardware Default` | **All 6 XPG Prime modes** + **4 unlocked ENE D50 firmware modes** (`Strobing`, `Wave`, `Glowing Yo-Yo`, `Starry Night`) + `Off` + `Hardware Default` |
 | **Canvas / Software Direct Effects** | Yes (bundled in 709 MB app) | All **9 modes**, including 16-LED individual painting + WASAPI loopback 256-pt FFT `AudioReactive` |
 | **Non-Volatile RAM Flash Save (`0x80A0 = 0xAA`)** | Not exposed in UI | Supported via PawnIO direct SMBus backend |
 | **Kernel Driver Safety** | Ships legacy `MsIo64.sys` via sub-services | **Zero legacy `MsIo64.sys` usage** — prefers **PawnIO** (`SmbusI801.bin`, HVCI-safe) when elevated, seamless **ENE COM HAL** (`AacHal_x64.dll`) when unelevated |
 | **Account Login / Telemetry / Bloat** | Cognito/ADATA OAuth, GA4, macro recorder, wallpapers, unused device plugins | **Completely removed** (100% offline, local atomic JSON profiles) |
+| **Verification** | — | `cargo fmt`, `clippy -- -D warnings`, `tsc --noEmit`, **`22` unit tests passed**, live Windows 11 hardware verified on `2x8 GB AX4U36008G18I-BT50` |
 
 ---
 
