@@ -293,7 +293,7 @@ fn apply_hw_com(
 ) -> Result<(), HalError> {
     let colorref = cmd.scaled_color.to_colorref();
     let use_basic = cmd.speed_i8 == 0 && cmd.direction == 0;
-    let speed_u32 = (cmd.speed_i8 as i32) as u32;
+    let speed_u32 = i32::from(cmd.speed_i8) as u32;
     let dir_u32 = u32::from(cmd.direction);
 
     for (dev, info) in devs.iter().zip(infos.iter()) {

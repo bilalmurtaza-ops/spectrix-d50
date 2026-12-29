@@ -1,7 +1,7 @@
 //! Hardware abstraction layer for controlling ADATA XPG SPECTRIX D50 RGB DDR4 modules.
 //!
 //! Two production hardware backends plus a deterministic mock backend are provided:
-//! - [`PawnIoSmbusBackend`]: Direct SMBus control over Intel I801 via Microsoft-signed `PawnIO.sys`
+//! - [`PawnIoSmbusBackend`]: Direct `SMBus` control over Intel I801 via Microsoft-signed `PawnIO.sys`
 //!   (supports Hardware Flash Save + direct 512-byte DDR4 SPD/XMP EEPROM reading; requires elevation).
 //! - [`EneComBackend`]: Direct Win32 COM calls to `AacHal_x64.dll` (`IAacLedDeviceHal`) with zero
 //!   elevation required (works out of the box when ENE DRAM HAL is installed).
@@ -36,10 +36,10 @@ pub use smbios::{read_smbios_memory_devices, SmbiosMemoryDevice};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum BackendKind {
-    /// Prefer PawnIO direct SMBus when elevated and available; otherwise use ENE COM HAL.
+    /// Prefer `PawnIO` direct `SMBus` when elevated and available; otherwise use ENE COM HAL.
     #[default]
     Auto,
-    /// Force direct Intel PCH SMBus via PawnIO (`SmbusI801.bin`, requires Administrator).
+    /// Force direct Intel PCH `SMBus` via `PawnIO` (`SmbusI801.bin`, requires Administrator).
     PawnIo,
     /// Force ENE Aura COM HAL (`AacHal_x64.dll`, works without Administrator).
     EneCom,
@@ -72,7 +72,7 @@ pub struct HalCapabilities {
 pub struct StickInfo {
     pub index: usize,
     pub name: String,
-    /// 7-bit I2C/SMBus address (`0x39`, `0x3A`, etc.), if known.
+    /// 7-bit I2C/`SMBus` address (`0x39`, `0x3A`, etc.), if known.
     pub smbus_addr7: u8,
     pub led_count: usize,
     pub chip_id: String,
@@ -189,7 +189,7 @@ pub fn is_process_elevated() -> bool {
     ok != 0 && elevation.TokenIsElevated != 0
 }
 
-/// Detects whether original `XPG-Prime.exe` is running (which would fight for SMBus control).
+/// Detects whether original `XPG-Prime.exe` is running (which would fight for `SMBus` control).
 pub fn is_xpg_prime_running() -> bool {
     // SAFETY: `TH32CS_SNAPPROCESS` takes a read-only snapshot of active processes.
     let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };

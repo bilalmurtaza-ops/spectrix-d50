@@ -1,15 +1,15 @@
-//! ENE Aura DDR4 (`AURACtrl`) SMBus register layout and wire encoding.
+//! ENE Aura DDR4 (`AURACtrl`) `SMBus` register layout and wire encoding.
 
 use crate::color::Rgb;
 use crate::effect::{ResolvedHwCommand, LEDS_PER_STICK};
 
-/// SMBus command byte to set the 16-bit internal ENE register pointer (word, big-endian).
+/// `SMBus` command byte to set the 16-bit internal ENE register pointer (word, big-endian).
 pub const SMBUS_CMD_SET_REG_PTR: u8 = 0x00;
-/// SMBus command byte to write a single byte at the active register pointer.
+/// `SMBus` command byte to write a single byte at the active register pointer.
 pub const SMBUS_CMD_WRITE_BYTE: u8 = 0x01;
-/// SMBus command byte to write a block of bytes starting at the active register pointer.
+/// `SMBus` command byte to write a block of bytes starting at the active register pointer.
 pub const SMBUS_CMD_WRITE_BLOCK: u8 = 0x03;
-/// SMBus command byte to read a single byte at the active register pointer.
+/// `SMBus` command byte to read a single byte at the active register pointer.
 pub const SMBUS_CMD_READ_BYTE: u8 = 0x81;
 
 /// Base 16-bit register for the 16-byte ASCII chip signature (e.g. `AUDA0-E6K5-0107`).
@@ -48,7 +48,7 @@ pub const REG_DIRECT_COLORS_V1: u16 = 0x8000;
 /// Legacy 5-LED Aura (`0x3570`) effect color bank.
 pub const REG_EFFECT_COLORS_V1: u16 = 0x8010;
 
-/// Maximum bytes written in a single SMBus Block Write transaction.
+/// Maximum bytes written in a single `SMBus` Block Write transaction.
 pub const MAX_SMBUS_BLOCK: usize = 24;
 
 /// 7-bit I2C addresses scanned for ENE Aura DDR4 DRAM controllers.

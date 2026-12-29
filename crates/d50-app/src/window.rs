@@ -1,6 +1,6 @@
-//! On-demand WebView2 GUI session (`1200x768` frameless dark window).
+//! On-demand `WebView2` GUI session (`1200x768` frameless dark window).
 //!
-//! Dropping `UiSession` when closed to the tray completely tears down the WebView2
+//! Dropping `UiSession` when closed to the tray completely tears down the `WebView2`
 //! child processes so idle RAM remains in single-digit megabytes.
 
 use crate::assets;
@@ -13,7 +13,7 @@ use tao::window::{Icon, Window, WindowBuilder};
 use wry::http::{header::CONTENT_TYPE, Response};
 use wry::{WebContext, WebView, WebViewBuilder};
 
-/// Live GUI window + embedded WebView2 controller.
+/// Live GUI window + embedded `WebView2` controller.
 pub struct UiSession {
     pub window: Window,
     pub webview: WebView,

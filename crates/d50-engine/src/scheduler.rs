@@ -211,7 +211,7 @@ fn worker_loop(
         match &mut state {
             ActiveState::Idle => {}
             ActiveState::Syncing(hw_cmd, t0) => {
-                let ticks = (t0.elapsed().as_secs_f64() * TICKS_PER_MS) as u64;
+                let ticks = (t0.elapsed().as_secs_f64() * 1000.0 * TICKS_PER_MS) as u64;
                 if let Err(err) = hal.synchronize(hw_cmd, ticks) {
                     tracing::debug!("hardware sync transient error: {err}");
                     // Bounded single retry after 300 ms if bus was temporarily busy.
@@ -226,7 +226,8 @@ fn worker_loop(
                             EngineCmd::Shutdown => break,
                         }
                     } else {
-                        let retry_ticks = (t0.elapsed().as_secs_f64() * TICKS_PER_MS) as u64;
+                        let retry_ticks =
+                            (t0.elapsed().as_secs_f64() * 1000.0 * TICKS_PER_MS) as u64;
                         let _ = hal.synchronize(hw_cmd, retry_ticks);
                     }
                 }

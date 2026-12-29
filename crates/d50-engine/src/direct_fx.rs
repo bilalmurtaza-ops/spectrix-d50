@@ -1,7 +1,7 @@
 //! Software frame generators for all 9 Canvas / Direct-mode effects across 2×8 LEDs.
 
 use d50_protocol::{CanvasConfig, CanvasMode, Rgb, LEDS_PER_STICK, SPECTRUM_STOPS};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 /// Renders one 2×8-LED frame for `cfg` at elapsed time `t_secs` and 8-band `audio_bands`.
 pub fn render_canvas_frame(
@@ -46,7 +46,7 @@ pub fn render_canvas_frame(
                     Rgb::BLACK.lerp(base, env)
                 }
                 CanvasMode::ColorWave => {
-                    let rad = f32::from(cfg.angle) * PI / 180.0;
+                    let rad = f32::from(cfg.angle).to_radians();
                     let proj = x * rad.cos() + y * rad.sin();
                     let u = proj * 0.35 / bw - (t * 0.45) as f32;
                     Rgb::sample_gradient_cycle(stops, u)

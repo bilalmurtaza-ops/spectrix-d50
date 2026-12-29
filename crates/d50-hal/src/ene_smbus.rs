@@ -1,4 +1,4 @@
-//! Direct Intel PCH SMBus backend for ENE Aura DDR4 sticks and DDR4 SPD EEPROMs.
+//! Direct Intel PCH `SMBus` backend for ENE Aura DDR4 sticks and DDR4 SPD EEPROMs.
 
 use crate::mutex::SmbusMutex;
 use crate::pawnio::PawnIoI801;
@@ -8,7 +8,6 @@ use d50_protocol::ene::{
     EneConfigRegisters, APPLY_VAL, CHIP_ID_LEN, MAX_SMBUS_BLOCK, PROBE_ADDR7_LIST, REG_APPLY,
     REG_BRIGHTNESS, REG_CHIP_ID_START, REG_DIRECT, REG_SAVE_FLASH, REG_SYNC, SAVE_FLASH_VAL,
     SMBUS_CMD_READ_BYTE, SMBUS_CMD_SET_REG_PTR, SMBUS_CMD_WRITE_BLOCK, SMBUS_CMD_WRITE_BYTE,
-    SMBUS_CMD_WRITE_WORD,
 };
 use d50_protocol::spd::{parse_ddr4_spd, SpdModuleInfo, DDR4_SPD_LEN};
 use d50_protocol::{ResolvedHwCommand, Rgb, LEDS_PER_STICK};
@@ -25,7 +24,7 @@ struct EneStickHandle {
     variant: EneChipVariant,
 }
 
-/// Direct hardware controller talking to ENE microcontrollers over Intel I801 SMBus via PawnIO.
+/// Direct hardware controller talking to ENE microcontrollers over Intel I801 `SMBus` via `PawnIO`.
 pub struct PawnIoSmbusBackend {
     bus: PawnIoI801,
     mutex: SmbusMutex,
@@ -34,7 +33,7 @@ pub struct PawnIoSmbusBackend {
 }
 
 impl PawnIoSmbusBackend {
-    /// Opens PawnIO, acquires `Global\Access_SMBUS.HTP.Method`, and probes ENE DRAM slots.
+    /// Opens `PawnIO`, acquires `Global\Access_SMBUS.HTP.Method`, and probes ENE DRAM slots.
     pub fn open() -> Result<Self, HalError> {
         let bus = PawnIoI801::open()?;
         let mutex = SmbusMutex::open()?;

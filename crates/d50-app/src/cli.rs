@@ -69,6 +69,7 @@ impl From<CliMode> for HardwareMode {
 
 /// Ultra-lightweight controller for ADATA XPG SPECTRIX D50 DDR4 RGB RAM.
 #[derive(Debug, Parser)]
+#[allow(clippy::doc_markdown)]
 #[command(name = "spectrix-d50", version, about)]
 pub struct CliArgs {
     /// Start minimized in the Windows system tray without launching WebView2.

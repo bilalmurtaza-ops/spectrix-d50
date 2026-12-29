@@ -89,6 +89,7 @@ impl Rgb {
     /// Scales brightness linearly by `brightness_pct` (clamped to `0..=100`).
     ///
     /// Matches XPG Prime's `DramSeries.js` rounding behavior.
+    #[must_use]
     #[inline]
     pub fn scale_brightness(self, brightness_pct: u8) -> Self {
         let factor = f32::from(brightness_pct.min(100)) / 100.0;
@@ -128,6 +129,7 @@ impl Rgb {
     }
 
     /// Linearly interpolates between `self` and `other` with `t` clamped to `0.0..=1.0`.
+    #[must_use]
     #[inline]
     pub fn lerp(self, other: Self, t: f32) -> Self {
         let t = t.clamp(0.0, 1.0);

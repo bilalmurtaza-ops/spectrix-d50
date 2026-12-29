@@ -1,4 +1,4 @@
-//! Native JSON-RPC IPC bridge between the WebView2 UI and the Rust lighting engine.
+//! Native JSON-RPC IPC bridge between the `WebView2` UI and the Rust lighting engine.
 
 use crate::autostart;
 use d50_engine::{AppSettings, LightingEngine, Profile, ProfileStore};

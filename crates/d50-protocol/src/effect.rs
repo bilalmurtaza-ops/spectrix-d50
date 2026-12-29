@@ -242,7 +242,7 @@ impl Default for LightingMode {
     }
 }
 
-/// Exact resolved ENE HAL / SMBus parameters ready for dispatch to hardware sticks.
+/// Exact resolved ENE HAL / `SMBus` parameters ready for dispatch to hardware sticks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResolvedHwCommand {
     /// ENE `IAacLedDevice` effect ID (`1..=13` or `255`).
@@ -278,7 +278,7 @@ pub const fn ui_speed_to_ene_i8(speed_pct: u8) -> i8 {
     2 - step
 }
 
-/// Resolves a high-level `HardwareConfig` into exact ENE HAL / SMBus parameters.
+/// Resolves a high-level `HardwareConfig` into exact ENE HAL / `SMBus` parameters.
 pub fn resolve_hardware_command(cfg: &HardwareConfig) -> ResolvedHwCommand {
     let scaled_color = match cfg.mode {
         HardwareMode::Off => Rgb::BLACK,

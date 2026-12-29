@@ -96,6 +96,17 @@ impl Drop for ComGuard {
     }
 }
 
+struct FormatGuard(*mut WAVEFORMATEX);
+
+impl Drop for FormatGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: `GetMixFormat` allocation is freed with `CoTaskMemFree`.
+            unsafe { CoTaskMemFree(Some(self.0.cast())) };
+        }
+    }
+}
+
 fn audio_worker(running: Arc<AtomicBool>, bands_out: Arc<Mutex<[f32; LEDS_PER_STICK]>>) {
     if let Err(err) = run_wasapi_loop(&running, &bands_out) {
         tracing::warn!("WASAPI loopback capture stopped: {err:?}");
@@ -120,15 +131,6 @@ fn run_wasapi_loop(
 
     // SAFETY: `GetMixFormat` allocates a `WAVEFORMATEX` via `CoTaskMemAlloc` freed below.
     let format_ptr = unsafe { audio_client.GetMixFormat()? };
-    struct FormatGuard(*mut WAVEFORMATEX);
-    impl Drop for FormatGuard {
-        fn drop(&mut self) {
-            if !self.0.is_null() {
-                // SAFETY: `GetMixFormat` allocation is freed with `CoTaskMemFree`.
-                unsafe { CoTaskMemFree(Some(self.0.cast())) };
-            }
-        }
-    }
     let _fmt_guard = FormatGuard(format_ptr);
     // SAFETY: `format_ptr` is non-null after `GetMixFormat()?`.
     let fmt = unsafe { &*format_ptr };
@@ -266,17 +268,6 @@ fn reorder_ring(ring: &[f32; FFT_SIZE], head: usize) -> [f32; FFT_SIZE] {
 
 /// Computes 8 perceptually spaced spectral energy bands `[0.0..=1.0]` from 256 PCM samples.
 pub fn compute_8band_spectrum(samples: &[f32; FFT_SIZE]) -> [f32; LEDS_PER_STICK] {
-    let mut real = [0.0_f32; FFT_SIZE];
-    let mut imag = [0.0_f32; FFT_SIZE];
-
-    // Apply Hann window to minimize spectral leakage.
-    for (i, (&s, dst)) in samples.iter().zip(real.iter_mut()).enumerate() {
-        let w = 0.5 * (1.0 - (TAU * i as f32 / (FFT_SIZE - 1) as f32).cos());
-        *dst = s * w;
-    }
-
-    fft_radix2(&mut real, &mut imag);
-
     // 8 logarithmic bin spans across DC..Nyquist (128 bins at ~187 Hz/bin for 48 kHz audio).
     const BIN_RANGES: [(usize, usize); LEDS_PER_STICK] = [
         (1, 2),
@@ -288,6 +279,17 @@ pub fn compute_8band_spectrum(samples: &[f32; FFT_SIZE]) -> [f32; LEDS_PER_STICK
         (35, 64),
         (64, 120),
     ];
+
+    let mut real = [0.0_f32; FFT_SIZE];
+    let mut imag = [0.0_f32; FFT_SIZE];
+
+    // Apply Hann window to minimize spectral leakage.
+    for (i, (&s, dst)) in samples.iter().zip(real.iter_mut()).enumerate() {
+        let w = 0.5 * (1.0 - (TAU * i as f32 / (FFT_SIZE - 1) as f32).cos());
+        *dst = s * w;
+    }
+
+    fft_radix2(&mut real, &mut imag);
 
     let mut bands = [0.0_f32; LEDS_PER_STICK];
     for (band_idx, &(lo, hi)) in BIN_RANGES.iter().enumerate() {
@@ -356,13 +358,11 @@ mod tests {
         let bands = compute_8band_spectrum(&samples);
         assert!(
             bands[1] > 0.6,
-            "expected strong energy in band 1, got {:?}",
-            bands
+            "expected strong energy in band 1, got {bands:?}"
         );
         assert!(
             bands[7] < 0.05,
-            "expected near-zero treble energy, got {:?}",
-            bands
+            "expected near-zero treble energy, got {bands:?}"
         );
     }
 }

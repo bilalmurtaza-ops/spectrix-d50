@@ -20,10 +20,10 @@ type FnPawnIoExecute =
     unsafe extern "C" fn(HANDLE, *const i8, *const u64, usize, *mut u64, usize, *mut usize) -> i32;
 type FnPawnIoClose = unsafe extern "C" fn(HANDLE) -> i32;
 
-const HR_ACCESS_DENIED: i32 = 0x8007_0005u32 as i32;
+const HR_ACCESS_DENIED: i32 = i32::from_ne_bytes(0x8007_0005_u32.to_ne_bytes());
 const IOCTL_SMBUS_XFER: &CStr = c"ioctl_smbus_xfer";
 
-/// Linux `i2c-dev` SMBus transfer size/protocol codes expected by `SmbusI801.bin`.
+/// Linux `i2c-dev` `SMBus` transfer size/protocol codes expected by `SmbusI801.bin`.
 #[repr(u64)]
 #[derive(Debug, Clone, Copy)]
 enum SmbusProto {
@@ -37,7 +37,7 @@ enum SmbusProto {
 const SMBUS_WRITE: u64 = 0;
 const SMBUS_READ: u64 = 1;
 
-/// Safe owner of an open PawnIO kernel session loaded with `SmbusI801.bin`.
+/// Safe owner of an open `PawnIO` kernel session loaded with `SmbusI801.bin`.
 pub struct PawnIoI801 {
     // Field drop order matters: `handle` must be closed before `_lib` is unloaded!
     handle: HANDLE,
@@ -172,25 +172,25 @@ impl PawnIoI801 {
         Ok(out_bytes)
     }
 
-    /// Sends an SMBus Quick write (`rw = 0`, no data bytes) — used for DDR4 SPD page switching.
+    /// Sends an `SMBus` Quick write (`rw = 0`, no data bytes) — used for DDR4 SPD page switching.
     pub fn write_quick(&self, addr7: u8) -> Result<(), HalError> {
         self.xfer(addr7, SMBUS_WRITE, 0, SmbusProto::Quick, None)?;
         Ok(())
     }
 
-    /// Reads a single byte via SMBus Byte (`SMBUS_READ`, `I2C_SMBUS_BYTE`).
+    /// Reads a single byte via `SMBus` Byte (`SMBUS_READ`, `I2C_SMBUS_BYTE`).
     pub fn read_byte(&self, addr7: u8) -> Result<u8, HalError> {
         let out = self.xfer(addr7, SMBUS_READ, 0, SmbusProto::Byte, None)?;
         Ok(out[0])
     }
 
-    /// Reads a single byte via SMBus Read Byte Data (`cmd`, `I2C_SMBUS_BYTE_DATA`).
+    /// Reads a single byte via `SMBus` Read Byte Data (`cmd`, `I2C_SMBUS_BYTE_DATA`).
     pub fn read_byte_data(&self, addr7: u8, command: u8) -> Result<u8, HalError> {
         let out = self.xfer(addr7, SMBUS_READ, command, SmbusProto::ByteData, None)?;
         Ok(out[0])
     }
 
-    /// Writes a single byte via SMBus Write Byte Data (`cmd`, `value`).
+    /// Writes a single byte via `SMBus` Write Byte Data (`cmd`, `value`).
     pub fn write_byte_data(&self, addr7: u8, command: u8, value: u8) -> Result<(), HalError> {
         let mut payload = [0u8; 34];
         payload[0] = value;
@@ -204,7 +204,7 @@ impl PawnIoI801 {
         Ok(())
     }
 
-    /// Writes a 16-bit word via SMBus Write Word Data (`cmd`, little-endian word).
+    /// Writes a 16-bit word via `SMBus` Write Word Data (`cmd`, little-endian word).
     pub fn write_word_data(&self, addr7: u8, command: u8, word: u16) -> Result<(), HalError> {
         let mut payload = [0u8; 34];
         let le = word.to_le_bytes();
@@ -220,7 +220,7 @@ impl PawnIoI801 {
         Ok(())
     }
 
-    /// Writes up to 32 bytes via SMBus Block Write (`cmd`, `data.len()`, `data`).
+    /// Writes up to 32 bytes via `SMBus` Block Write (`cmd`, `data.len()`, `data`).
     pub fn write_block_data(&self, addr7: u8, command: u8, data: &[u8]) -> Result<(), HalError> {
         if data.is_empty() || data.len() > 32 {
             return Err(HalError::SmbusTransfer {

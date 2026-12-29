@@ -153,7 +153,7 @@ fn decode_jedec_manufacturer(bank_byte: u8, id_byte: u8) -> String {
 #[inline]
 fn timing_ps(mtb: u8, ftb_raw: u8) -> i32 {
     // Standard JEDEC DDR4 uses MTB = 125 ps and FTB = 1 ps (signed i8).
-    i32::from(mtb) * 125 + i32::from(ftb_raw as i8)
+    i32::from(mtb) * 125 + i32::from(i8::from_ne_bytes([ftb_raw]))
 }
 
 #[inline]
@@ -169,14 +169,14 @@ fn ps_to_cycles(param_ps: i32, tck_ps: i32) -> u8 {
 
 #[inline]
 fn tck_ps_to_mts(tck_ps: i32) -> u32 {
+    const STANDARD_BINS: [u32; 11] = [
+        1600, 1866, 2133, 2400, 2666, 2933, 3000, 3200, 3466, 3600, 4000,
+    ];
     if tck_ps <= 0 {
         return 0;
     }
     // 2 * 10^6 / tck_ps, snapped to nearest standard DDR4 bin if within 8 MT/s.
     let raw = (2_000_000.0 / f64::from(tck_ps)).round() as u32;
-    const STANDARD_BINS: [u32; 11] = [
-        1600, 1866, 2133, 2400, 2666, 2933, 3000, 3200, 3466, 3600, 4000,
-    ];
     for bin in STANDARD_BINS {
         if raw.abs_diff(bin) <= 8 {
             return bin;
@@ -196,7 +196,8 @@ fn decode_jedec_base_profile(bytes: &[u8]) -> Option<SpdTimingProfile> {
     let tras_mtb = (u16::from(bytes[27] & 0x0F) << 8) | u16::from(bytes[28]);
     let trc_mtb = (u16::from((bytes[27] >> 4) & 0x0F) << 8) | u16::from(bytes[29]);
     let tras_ps = i32::from(tras_mtb) * 125;
-    let trc_ps = i32::from(trc_mtb) * 125 + i32::from(bytes[120] as i8);
+    let trc_ftb = i8::from_ne_bytes([bytes[120]]);
+    let row_cycle_ps = i32::from(trc_mtb) * 125 + i32::from(trc_ftb);
     let freq = tck_ps_to_mts(tck_ps);
 
     Some(SpdTimingProfile {
@@ -206,7 +207,7 @@ fn decode_jedec_base_profile(bytes: &[u8]) -> Option<SpdTimingProfile> {
         trcd: ps_to_cycles(trcd_ps, tck_ps),
         trp: ps_to_cycles(trp_ps, tck_ps),
         tras: ps_to_cycles(tras_ps, tck_ps),
-        trc: ps_to_cycles(trc_ps, tck_ps),
+        trc: ps_to_cycles(row_cycle_ps, tck_ps),
         voltage_v: 1.20,
     })
 }
@@ -234,7 +235,8 @@ fn decode_xmp2_profile(bytes: &[u8], base: usize, label: &str) -> Option<SpdTimi
     let tras_mtb = (u16::from(upper & 0x0F) << 8) | u16::from(bytes[base + 12]);
     let trc_mtb = (u16::from((upper >> 4) & 0x0F) << 8) | u16::from(bytes[base + 13]);
     let tras_ps = i32::from(tras_mtb) * 125;
-    let trc_ps = i32::from(trc_mtb) * 125 + i32::from(bytes[base + 34] as i8);
+    let trc_ftb = i8::from_ne_bytes([bytes[base + 34]]);
+    let row_cycle_ps = i32::from(trc_mtb) * 125 + i32::from(trc_ftb);
 
     Some(SpdTimingProfile {
         name: label.to_string(),
@@ -243,7 +245,7 @@ fn decode_xmp2_profile(bytes: &[u8], base: usize, label: &str) -> Option<SpdTimi
         trcd: ps_to_cycles(trcd_ps, tck_ps),
         trp: ps_to_cycles(trp_ps, tck_ps),
         tras: ps_to_cycles(tras_ps, tck_ps),
-        trc: ps_to_cycles(trc_ps, tck_ps),
+        trc: ps_to_cycles(row_cycle_ps, tck_ps),
         voltage_v: volts,
     })
 }
