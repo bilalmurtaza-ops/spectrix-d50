@@ -165,10 +165,7 @@ impl Drop for ComInitGuard {
     }
 }
 
-fn com_worker_main(
-    init_tx: &Sender<Result<Vec<StickInfo>, HalError>>,
-    cmd_rx: &Receiver<ComMsg>,
-) {
+fn com_worker_main(init_tx: &Sender<Result<Vec<StickInfo>, HalError>>, cmd_rx: &Receiver<ComMsg>) {
     // SAFETY: Initialize COM MTA on this dedicated worker thread.
     let init_hr = unsafe { CoInitializeEx(null_mut(), COINIT_MULTITHREADED as u32) };
     if init_hr < 0 {
