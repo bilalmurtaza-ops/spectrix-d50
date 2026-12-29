@@ -1,6 +1,7 @@
 //! Windows system tray icon and lightweight context menu.
 
 use crate::assets;
+use std::sync::Arc;
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
@@ -31,9 +32,9 @@ impl TrayController {
             let _ = proxy_tray.send_event(AppEvent::TrayIcon(evt));
         }));
 
-        MenuEvent::set_event_handler(Some(move |evt| {
+        MenuEvent::set_event_handler(Some(Arc::new(move |evt| {
             let _ = proxy.send_event(AppEvent::Menu(evt));
-        }));
+        })));
 
         let menu = Menu::new();
         let show_item = MenuItem::new("Show SPECTRIX D50", true, None);

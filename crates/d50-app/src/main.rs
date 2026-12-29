@@ -181,16 +181,10 @@ fn run_desktop_app(args: &CliArgs) -> ExitCode {
                 preview_wake.1.notify_all();
             }
             Event::UserEvent(app_evt) => match app_evt {
-                AppEvent::TrayIcon(TrayIconEvent::Click {
-                    button: MouseButton::Left,
-                    button_state: MouseButtonState::Up,
-                    ..
-                })
-                | AppEvent::TrayIcon(TrayIconEvent::DoubleClick {
-                    button: MouseButton::Left,
-                    ..
-                })
-                | AppEvent::ShowFromSecondaryLaunch => {
+                AppEvent::TrayIcon(evt) if is_tray_open_click(&evt) => {
+                    show_or_create_ui(&mut ui_session, &ui_visible, &preview_wake, target, &proxy);
+                }
+                AppEvent::ShowFromSecondaryLaunch => {
                     show_or_create_ui(&mut ui_session, &ui_visible, &preview_wake, target, &proxy);
                 }
                 AppEvent::TrayIcon(_) => {}
@@ -342,4 +336,18 @@ fn spawn_preview_ticker(
                 guard = next_g;
             }
         });
+}
+
+fn is_tray_open_click(evt: &TrayIconEvent) -> bool {
+    matches!(
+        evt,
+        TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        } | TrayIconEvent::DoubleClick {
+            button: MouseButton::Left,
+            ..
+        }
+    )
 }

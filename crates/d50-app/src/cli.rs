@@ -214,16 +214,14 @@ fn execute_cli(args: &CliArgs) -> Result<(), String> {
             hw.mode = HardwareMode::Off;
         } else if let Some(ref hex) = args.r#static {
             hw.mode = HardwareMode::Static;
-            hw.color = Rgb::from_hex(hex)
-                .ok_or_else(|| format!("invalid hex RGB color `{hex}` (expected #RRGGBB)"))?;
+            hw.color = Rgb::from_hex(hex).map_err(|e| e.to_string())?;
             hw.spectrum = false;
         } else if let Some(mode) = args.mode {
             hw.mode = HardwareMode::from(mode);
         }
 
         if let Some(ref hex) = args.color {
-            hw.color = Rgb::from_hex(hex)
-                .ok_or_else(|| format!("invalid hex RGB color `{hex}` (expected #RRGGBB)"))?;
+            hw.color = Rgb::from_hex(hex).map_err(|e| e.to_string())?;
         }
         if let Some(b) = args.brightness {
             hw.brightness = b;
