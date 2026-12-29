@@ -56,7 +56,7 @@ impl LightingEngine {
                     &rx,
                     &preview_worker,
                     &bands_worker,
-                    initial,
+                    &initial,
                 );
             })
             .map_err(|_| EngineError::WorkerStopped)?;
@@ -145,10 +145,10 @@ fn worker_loop(
     rx: &mpsc::Receiver<EngineCmd>,
     preview: &Mutex<[[Rgb; LEDS_PER_STICK]; 2]>,
     audio_bands_out: &Mutex<[f32; LEDS_PER_STICK]>,
-    initial: LightingMode,
+    initial: &LightingMode,
 ) {
     let mut audio = AudioMonitor::new();
-    let mut state = activate_mode(hal, &initial, &mut audio, preview);
+    let mut state = activate_mode(hal, initial, &mut audio, preview);
 
     loop {
         let next_msg = match &state {

@@ -208,7 +208,7 @@ pub struct CanvasConfig {
     /// Wave bandwidth percentage (`10..=200`).
     pub bandwidth: u8,
     /// Audio gain sensitivity (`25..=300`%).
-    pub audio_sensitivity: u8,
+    pub audio_sensitivity: u16,
 }
 
 impl Default for CanvasConfig {

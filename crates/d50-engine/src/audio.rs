@@ -54,7 +54,7 @@ impl AudioMonitor {
         let bands = Arc::clone(&self.bands);
         match thread::Builder::new()
             .name("wasapi-audio-fft".to_string())
-            .spawn(move || audio_worker(running, bands))
+            .spawn(move || audio_worker(&running, &bands))
         {
             Ok(h) => self.worker = Some(h),
             Err(e) => {
@@ -107,8 +107,8 @@ impl Drop for FormatGuard {
     }
 }
 
-fn audio_worker(running: Arc<AtomicBool>, bands_out: Arc<Mutex<[f32; LEDS_PER_STICK]>>) {
-    if let Err(err) = run_wasapi_loop(&running, &bands_out) {
+fn audio_worker(running: &Arc<AtomicBool>, bands_out: &Arc<Mutex<[f32; LEDS_PER_STICK]>>) {
+    if let Err(err) = run_wasapi_loop(running, bands_out) {
         tracing::warn!("WASAPI loopback capture stopped: {err:?}");
     }
 }
@@ -170,8 +170,9 @@ fn run_wasapi_loop(
             let mut flags = 0u32;
 
             // SAFETY: Acquires read buffer from WASAPI capture ring.
-            let hr =
-                unsafe { capture.GetBuffer(&mut data_ptr, &mut frames, &mut flags, None, None) };
+            let hr = unsafe {
+                capture.GetBuffer(&raw mut data_ptr, &raw mut frames, &raw mut flags, None, None)
+            };
             if hr.is_err() {
                 break;
             }
