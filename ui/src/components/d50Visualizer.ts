@@ -38,56 +38,246 @@ export function createD50Visualizer(callbacks: VisualizerCallbacks = {}): Visual
   stage.className = "d50-stage";
 
   const svg = svgEl("svg", {
-    viewBox: "0 0 360 540",
+    viewBox: "0 0 420 560",
     class: "d50-svg",
+    "shape-rendering": "geometricPrecision",
   });
 
   const defs = svgEl("defs");
 
-  // Brushed Tungsten Grey metallic heatsink gradient
-  const metalGrad = svgEl("linearGradient", {
-    id: "d50-tungsten",
+  // Studio ambient shadow behind each vertical module
+  const stickShadow = svgEl("filter", {
+    id: "d50-stick-shadow",
+    x: "-20%",
+    y: "-8%",
+    width: "150%",
+    height: "118%",
+  });
+  stickShadow.appendChild(
+    svgEl("feDropShadow", {
+      dx: "0",
+      dy: "10",
+      stdDeviation: "9",
+      "flood-color": "#000000",
+      "flood-opacity": "0.68",
+    })
+  );
+
+  // Dual-layer optical RGB bloom for frosted acrylic diffuser glow
+  const bloomFilter = svgEl("filter", {
+    id: "d50-rgb-bloom",
+    x: "-120%",
+    y: "-10%",
+    width: "340%",
+    height: "120%",
+  });
+  bloomFilter.appendChild(
+    svgEl("feGaussianBlur", {
+      in: "SourceGraphic",
+      stdDeviation: "11",
+      result: "wide",
+    })
+  );
+  bloomFilter.appendChild(
+    svgEl("feGaussianBlur", {
+      in: "SourceGraphic",
+      stdDeviation: "3.5",
+      result: "tight",
+    })
+  );
+  const bloomMerge = svgEl("feMerge");
+  bloomMerge.append(
+    svgEl("feMergeNode", { in: "wide" }),
+    svgEl("feMergeNode", { in: "tight" }),
+    svgEl("feMergeNode", { in: "SourceGraphic" })
+  );
+  bloomFilter.appendChild(bloomMerge);
+
+  // Soft blur for RGB light reflecting across the left brushed-aluminum bevel
+  const spillFilter = svgEl("filter", {
+    id: "d50-metal-spill",
+    x: "-40%",
+    y: "-6%",
+    width: "180%",
+    height: "112%",
+  });
+  spillFilter.appendChild(svgEl("feGaussianBlur", { stdDeviation: "5" }));
+
+  // Subtle horizontal-anodized brushed metal grain clipped cleanly inside heatsink facets
+  const brushedGrain = svgEl("filter", {
+    id: "d50-brushed-grain",
+    x: "0%",
+    y: "0%",
+    width: "100%",
+    height: "100%",
+  });
+  brushedGrain.appendChild(
+    svgEl("feTurbulence", {
+      type: "fractalNoise",
+      baseFrequency: "0.014 0.75",
+      numOctaves: "2",
+      seed: "7",
+      result: "noise",
+    })
+  );
+  brushedGrain.appendChild(
+    svgEl("feColorMatrix", {
+      type: "matrix",
+      in: "noise",
+      values: "0 0 0 0 0.85  0 0 0 0 0.88  0 0 0 0 0.92  0 0 0 0.065 0",
+      result: "tint",
+    })
+  );
+  brushedGrain.appendChild(
+    svgEl("feComposite", {
+      in: "tint",
+      in2: "SourceGraphic",
+      operator: "in",
+    })
+  );
+
+  // 5 directional Tungsten Grey anodized aluminum planar facet shaders
+  const makeMetalGrad = (
+    id: string,
+    x1: string,
+    y1: string,
+    x2: string,
+    y2: string,
+    stops: Array<[string, string]>
+  ) => {
+    const g = svgEl("linearGradient", { id, x1, y1, x2, y2 });
+    for (const [offset, color] of stops) {
+      g.appendChild(svgEl("stop", { offset, "stop-color": color }));
+    }
+    return g;
+  };
+
+  const facetTl = makeMetalGrad("d50-facet-tl", "0%", "0%", "100%", "65%", [
+    ["0%", "#a5abb3"],
+    ["48%", "#828890"],
+    ["100%", "#595e66"],
+  ]);
+  const facetTr = makeMetalGrad("d50-facet-tr", "15%", "0%", "100%", "100%", [
+    ["0%", "#c0c6cf"],
+    ["42%", "#8e949c"],
+    ["100%", "#5c626a"],
+  ]);
+  const facetMid = makeMetalGrad("d50-facet-mid", "0%", "15%", "100%", "85%", [
+    ["0%", "#6a7078"],
+    ["45%", "#949aa3"],
+    ["100%", "#4e535a"],
+  ]);
+  const facetBl = makeMetalGrad("d50-facet-bl", "0%", "0%", "100%", "100%", [
+    ["0%", "#70767e"],
+    ["55%", "#545961"],
+    ["100%", "#3b3f46"],
+  ]);
+  const facetBr = makeMetalGrad("d50-facet-br", "0%", "0%", "100%", "100%", [
+    ["0%", "#5e636b"],
+    ["50%", "#4a4f56"],
+    ["100%", "#35393f"],
+  ]);
+
+  // Gold DDR4 contact finger metallic sheen
+  const goldPinGrad = makeMetalGrad("d50-gold-pin", "0%", "0%", "100%", "0%", [
+    ["0%", "#8a6820"],
+    ["35%", "#e2bd5e"],
+    ["68%", "#fff0b3"],
+    ["100%", "#a87f2d"],
+  ]);
+
+  // Matte dark fiberglass DDR4 PCB substrate
+  const pcbGrad = makeMetalGrad("d50-pcb-grad", "0%", "0%", "100%", "0%", [
+    ["0%", "#111316"],
+    ["55%", "#1b1e23"],
+    ["100%", "#14161a"],
+  ]);
+
+  // Frosted acrylic diffuser gloss & bevel shading
+  const acrylicSheen = svgEl("linearGradient", {
+    id: "d50-acrylic-sheen",
     x1: "0%",
     y1: "0%",
     x2: "100%",
-    y2: "100%",
+    y2: "0%",
   });
-  metalGrad.append(
-    svgEl("stop", { offset: "0%", "stop-color": "#7b8085" }),
-    svgEl("stop", { offset: "35%", "stop-color": "#a7acb1" }),
-    svgEl("stop", { offset: "65%", "stop-color": "#6d7278" }),
-    svgEl("stop", { offset: "100%", "stop-color": "#4f5358" })
+  acrylicSheen.append(
+    svgEl("stop", { offset: "0%", "stop-color": "#ffffff", "stop-opacity": "0.34" }),
+    svgEl("stop", { offset: "24%", "stop-color": "#ffffff", "stop-opacity": "0.08" }),
+    svgEl("stop", { offset: "72%", "stop-color": "#000000", "stop-opacity": "0.06" }),
+    svgEl("stop", { offset: "100%", "stop-color": "#000000", "stop-opacity": "0.28" })
   );
 
-  // Subtle glow filter for the RGB diffuser bar
-  const glowFilter = svgEl("filter", {
-    id: "d50-rgb-glow",
-    x: "-60%",
-    y: "-8%",
-    width: "220%",
-    height: "116%",
+  // Horizontal attenuation mask for RGB reflection across the metal bevel
+  const spillMaskGrad = svgEl("linearGradient", {
+    id: "d50-spill-mask-grad",
+    x1: "0%",
+    y1: "0%",
+    x2: "100%",
+    y2: "0%",
   });
-  glowFilter.appendChild(
-    svgEl("feGaussianBlur", { stdDeviation: "7", result: "blur" })
+  spillMaskGrad.append(
+    svgEl("stop", { offset: "0%", "stop-color": "#ffffff", "stop-opacity": "0.52" }),
+    svgEl("stop", { offset: "55%", "stop-color": "#ffffff", "stop-opacity": "0.14" }),
+    svgEl("stop", { offset: "100%", "stop-color": "#ffffff", "stop-opacity": "0" })
   );
-  const merge = svgEl("feMerge");
-  merge.append(
-    svgEl("feMergeNode", { in: "blur" }),
-    svgEl("feMergeNode", { in: "SourceGraphic" })
-  );
-  glowFilter.appendChild(merge);
 
-  defs.append(metalGrad, glowFilter);
+  const spillMask = svgEl("mask", {
+    id: "d50-spill-mask",
+    maskUnits: "userSpaceOnUse",
+    maskContentUnits: "userSpaceOnUse",
+    x: 20,
+    y: 12,
+    width: 44,
+    height: 496,
+  });
+  spillMask.appendChild(
+    svgEl("rect", {
+      x: 20,
+      y: 12,
+      width: 44,
+      height: 496,
+      fill: "url(#d50-spill-mask-grad)",
+    })
+  );
+
+  defs.append(
+    stickShadow,
+    bloomFilter,
+    spillFilter,
+    brushedGrain,
+    facetTl,
+    facetTr,
+    facetMid,
+    facetBl,
+    facetBr,
+    goldPinGrad,
+    pcbGrad,
+    acrylicSheen,
+    spillMaskGrad,
+    spillMask
+  );
   svg.appendChild(defs);
 
-  // Build 2 sticks side-by-side matching XPG Prime centered layout
+  // Build 2 vertical CAD-grade DDR4 sticks centered in 420x560 viewBox
   const stickStopElements: [SVGStopElement[], SVGStopElement[]] = [[], []];
   const stickHitZones: SVGRectElement[][] = [[], []];
   const stickGroups: SVGGElement[] = [];
 
+  const bodySilhouettePath =
+    "M 22,20 L 30,12 L 98,12 L 106,20 L 106,500 L 98,508 L 30,508 L 22,498 L 22,438 L 28,422 L 22,406 Z";
+  const diffuserPath =
+    "M 9,20 L 23,20 L 23,186 L 37,260 L 23,334 L 23,500 L 9,500 Q 5,500 5,496 L 5,24 Q 5,20 9,20 Z";
+  const bezelPath =
+    "M 3,17 L 26,17 L 26,184 L 40,260 L 26,336 L 26,503 L 3,503 Z";
+  const pcbPath =
+    "M 103,18 L 116,18 L 122,24 L 122,58 A 6,6 0 0,0 122,70 L 122,277 L 112,280 L 112,290 L 122,293 L 122,450 A 6,6 0 0,0 122,462 L 122,496 L 116,502 L 103,502 Z";
+
   for (let s = 0; s < 2; s++) {
-    const xBase = s === 0 ? 78 : 194;
+    const xBase = s === 0 ? 58 : 232;
     const gradId = `d50-led-grad-${s}`;
+    const clipId = `d50-body-clip-${s}`;
+
     const ledGrad = svgEl("linearGradient", {
       id: gradId,
       x1: "0%",
@@ -103,104 +293,250 @@ export function createD50Visualizer(callbacks: VisualizerCallbacks = {}): Visual
       ledGrad.appendChild(stop);
       stickStopElements[s]!.push(stop);
     }
-    defs.appendChild(ledGrad);
+
+    const bodyClip = svgEl("clipPath", { id: clipId });
+    bodyClip.appendChild(svgEl("path", { d: bodySilhouettePath }));
+    defs.append(ledGrad, bodyClip);
 
     const g = svgEl("g", {
       class: "d50-stick",
       transform: `translate(${xBase}, 20)`,
     });
 
-    // Top dark PCB contact edge
-    g.appendChild(
-      svgEl("rect", {
-        x: 34,
-        y: 0,
-        width: 46,
-        height: 14,
-        rx: 2,
-        fill: "#1a1a1d",
-        stroke: "#2d2d32",
+    // Outer ambient shadow wrapper
+    const stickBodyGroup = svgEl("g", { filter: "url(#d50-stick-shadow)" });
+
+    // 1. DDR4 PCB Substrate & Gold Contact Edge (right side of module)
+    const pcbGroup = svgEl("g", { class: "d50-pcb" });
+    pcbGroup.appendChild(
+      svgEl("path", {
+        d: pcbPath,
+        fill: "url(#d50-pcb-grad)",
+        stroke: "#262930",
         "stroke-width": 1,
       })
     );
-
-    // Main Tungsten Grey geometric armor body
-    g.appendChild(
-      svgEl("polygon", {
-        points: "20,14 88,14 84,492 14,492 14,442 20,425",
-        fill: "url(#d50-tungsten)",
-        stroke: "#232528",
-        "stroke-width": 1.4,
+    // Subtle dark silkscreen edge line & micro SMD accent pads
+    pcbGroup.appendChild(
+      svgEl("line", {
+        x1: 108,
+        y1: 24,
+        x2: 108,
+        y2: 496,
+        stroke: "#282c34",
+        "stroke-width": 0.9,
       })
     );
-
-    // Signature XPG D50 intersecting geometric hairline grooves
-    const grooveAttrs = {
-      stroke: "#1c1e21",
-      "stroke-width": 2.4,
-      fill: "none",
-      "stroke-linecap": "round",
+    for (const smdY of [94, 152, 344, 408]) {
+      pcbGroup.appendChild(
+        svgEl("rect", {
+          x: 109.5,
+          y: smdY,
+          width: 2.5,
+          height: 6,
+          rx: 0.6,
+          fill: "#3a3e47",
+        })
+      );
+    }
+    // Gold contact fingers avoiding retention notches (58..70, 450..462) and DDR4 key notch (277..293)
+    const appendGoldPins = (yStart: number, yEnd: number) => {
+      for (let py = yStart; py <= yEnd; py += 4.2) {
+        pcbGroup.appendChild(
+          svgEl("rect", {
+            x: 114.2,
+            y: py.toFixed(1),
+            width: 7.4,
+            height: 2.4,
+            rx: 0.9,
+            fill: "url(#d50-gold-pin)",
+          })
+        );
+      }
     };
-    g.appendChild(
-      svgEl("polyline", { points: "38,14 86,250 28,492", ...grooveAttrs })
-    );
-    g.appendChild(
-      svgEl("polyline", { points: "84,125 32,272 82,420", ...grooveAttrs })
+    appendGoldPins(26, 53);
+    appendGoldPins(74, 272);
+    appendGoldPins(298, 445);
+    appendGoldPins(466, 493);
+    stickBodyGroup.appendChild(pcbGroup);
+
+    // 2. Machined Tungsten Grey Heatsink Facets (clipped cleanly to chamfered silhouette)
+    const armorGroup = svgEl("g", { "clip-path": `url(#${clipId})` });
+    armorGroup.appendChild(
+      svgEl("path", {
+        d: bodySilhouettePath,
+        fill: "url(#d50-facet-br)",
+      })
     );
 
-    // Top-right subtle crimson angular accent mark (clean-room homage)
-    g.appendChild(
+    // 6 mathematically sealed planar facets meeting along (44,12)->(106,246)->(32,508) and (106,118)->(22,294)->(106,442)
+    const facetPolygons: Array<[string, string]> = [
+      ["22,12 44,12 84.2,163.7 22,294", "url(#d50-facet-tl)"],
+      ["44,12 106,12 106,118 84.2,163.7", "url(#d50-facet-tr)"],
+      ["84.2,163.7 106,118 106,246", "url(#d50-facet-mid)"],
+      ["84.2,163.7 106,246 69.0,376.9 22,294", "url(#d50-facet-mid)"],
+      ["22,294 69.0,376.9 32,508 22,508", "url(#d50-facet-bl)"],
+      ["106,246 106,442 69.0,376.9", "url(#d50-facet-bl)"],
+      ["69.0,376.9 106,442 106,508 32,508", "url(#d50-facet-br)"],
+    ];
+    for (const [points, fill] of facetPolygons) {
+      armorGroup.appendChild(svgEl("polygon", { points, fill }));
+    }
+
+    // Subtle anisotropic brushed-aluminum surface grain across the heatsink planes
+    armorGroup.appendChild(
+      svgEl("rect", {
+        x: 22,
+        y: 12,
+        width: 84,
+        height: 496,
+        fill: "#ffffff",
+        filter: "url(#d50-brushed-grain)",
+      })
+    );
+
+    // Subtle chamfered crimson anodized geometric accent near top-right edge (clean-room homage, zero logos)
+    armorGroup.appendChild(
       svgEl("polygon", {
-        points: "72,26 80,26 74,76 68,76",
+        points: "83,22 93,22 86,74 77,74",
         fill: "#c8102e",
-        opacity: "0.9",
+        opacity: "0.92",
       })
     );
 
-    // Angular white RGB lightbar diffuser channel (left edge with triangular notch)
-    const lightbarPath =
-      "M 6,18 L 22,18 L 22,190 L 34,264 L 22,338 L 22,488 L 6,488 Z";
+    // 3-layer CNC beveled V-grooves along both intersecting geometric ridge lines
+    const grooveLines = ["44,12 106,246 32,508", "106,118 22,294 106,442"];
+    for (const points of grooveLines) {
+      armorGroup.appendChild(
+        svgEl("polyline", {
+          points,
+          transform: "translate(0.9, 1.1)",
+          fill: "none",
+          stroke: "rgba(255,255,255,0.22)",
+          "stroke-width": 1.0,
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+      );
+      armorGroup.appendChild(
+        svgEl("polyline", {
+          points,
+          fill: "none",
+          stroke: "#0e1013",
+          "stroke-width": 3.0,
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+      );
+      armorGroup.appendChild(
+        svgEl("polyline", {
+          points,
+          fill: "none",
+          stroke: "#1f2329",
+          "stroke-width": 1.2,
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+      );
+    }
 
-    // Soft ambient glow behind the lightbar
+    // Dynamic live RGB reflection spilled across the left anodized metal bevel
+    armorGroup.appendChild(
+      svgEl("rect", {
+        x: 22,
+        y: 16,
+        width: 40,
+        height: 488,
+        fill: `url(#${gradId})`,
+        filter: "url(#d50-metal-spill)",
+        mask: "url(#d50-spill-mask)",
+        opacity: "0.34",
+      })
+    );
+
+    // Crisp outer rim highlight along the chamfered heatsink perimeter
+    armorGroup.appendChild(
+      svgEl("path", {
+        d: bodySilhouettePath,
+        fill: "none",
+        stroke: "rgba(255,255,255,0.2)",
+        "stroke-width": 1.2,
+      })
+    );
+    stickBodyGroup.appendChild(armorGroup);
+    g.appendChild(stickBodyGroup);
+
+    // 3. Machined Bezel Seat & Frosted Acrylic RGB Diffuser Bar (left side of module)
     g.appendChild(
       svgEl("path", {
-        d: lightbarPath,
-        fill: `url(#${gradId})`,
-        filter: "url(#d50-rgb-glow)",
-        opacity: "0.78",
+        d: bezelPath,
+        fill: "#121417",
+        stroke: "rgba(255,255,255,0.08)",
+        "stroke-width": 0.8,
       })
     );
 
-    // Crisp translucent white diffuser face driven by the 8-stop gradient
+    // Wide ambient RGB optical bloom
     g.appendChild(
       svgEl("path", {
-        d: lightbarPath,
+        d: diffuserPath,
         fill: `url(#${gradId})`,
-        stroke: "rgba(255,255,255,0.22)",
-        "stroke-width": 1,
+        filter: "url(#d50-rgb-bloom)",
+        opacity: "0.74",
       })
     );
 
-    // Subtle specular bevel along the lightbar peak
+    // Primary frosted diffuser face driven by the live 8-zone gradient
+    g.appendChild(
+      svgEl("path", {
+        d: diffuserPath,
+        fill: `url(#${gradId})`,
+        stroke: "rgba(255,255,255,0.26)",
+        "stroke-width": 0.9,
+      })
+    );
+
+    // Frosted acrylic gloss + depth overlay
+    g.appendChild(
+      svgEl("path", {
+        d: diffuserPath,
+        fill: "url(#d50-acrylic-sheen)",
+      })
+    );
+
+    // Specular ridge highlights on the triangular peak and outer optical edge
     g.appendChild(
       svgEl("polyline", {
-        points: "20,192 31,264 20,336",
+        points: "22,188 35,260 22,332",
         fill: "none",
-        stroke: "rgba(255,255,255,0.38)",
-        "stroke-width": 1.3,
+        stroke: "rgba(255,255,255,0.46)",
+        "stroke-width": 1.25,
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+      })
+    );
+    g.appendChild(
+      svgEl("line", {
+        x1: 7.5,
+        y1: 24,
+        x2: 7.5,
+        y2: 496,
+        stroke: "rgba(255,255,255,0.28)",
+        "stroke-width": 1.1,
+        "stroke-linecap": "round",
       })
     );
 
-    // Interactive per-LED hit zones (used in Canvas Per-LED mode)
+    // 4. Interactive per-LED hit zones aligned cleanly with the 8 diffuser gradient stops
     const hitGroup = svgEl("g", { class: "d50-hit-zones" });
     for (let k = 0; k < 8; k++) {
       const flatIdx = s * 8 + k;
-      const y = 18 + k * 58.75;
+      const y = 20 + k * 60;
       const hit = svgEl("rect", {
-        x: 2,
+        x: 3,
         y,
-        width: 34,
-        height: 57,
+        width: 37,
+        height: 58,
         rx: 4,
         class: "d50-led-zone",
       });
