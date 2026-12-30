@@ -4,8 +4,9 @@ use crate::audio::AudioMonitor;
 use crate::direct_fx::render_canvas_frame;
 use d50_hal::{DramHal, HalCapabilities, HalError, StickInfo};
 use d50_protocol::{
-    resolve_hardware_command, CanvasMode, HardwareConfig, HardwareMode, LightingMode,
-    ResolvedHwCommand, Rgb, DIRECT_FPS, LEDS_PER_STICK, SYNC_INTERVAL_MS, TICKS_PER_MS,
+    resolve_hardware_command, CanvasConfig, CanvasMode, HardwareConfig, HardwareMode,
+    LightingMode, ResolvedHwCommand, Rgb, DIRECT_FPS, FLASH_SAVE_COOLDOWN_MS, LEDS_PER_STICK,
+    MIN_HW_APPLY_INTERVAL_MS, SYNC_INIT_MIN_WAIT_MS, SYNC_INTERVAL_MS, SYNC_RETRY_MS,
 };
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -134,10 +135,56 @@ impl Drop for LightingEngine {
     }
 }
 
+struct SyncState {
+    cmd: ResolvedHwCommand,
+    t0: Instant,
+    next_wait: Duration,
+    retry_count: u8,
+    consecutive_errors: u8,
+}
+
 enum ActiveState {
     Idle,
-    Syncing(ResolvedHwCommand, Instant),
-    Canvas(d50_protocol::CanvasConfig, Instant, Instant),
+    Syncing(SyncState),
+    Canvas {
+        cfg: CanvasConfig,
+        t0: Instant,
+        next_deadline: Instant,
+        consecutive_errors: u8,
+    },
+}
+
+struct WorkerTracker {
+    last_hw_cmd: Option<ResolvedHwCommand>,
+    last_hw_apply: Option<Instant>,
+    last_direct_frame: Option<[[Rgb; LEDS_PER_STICK]; 2]>,
+    last_flash_save: Option<Instant>,
+}
+
+impl WorkerTracker {
+    const fn new() -> Self {
+        Self {
+            last_hw_cmd: None,
+            last_hw_apply: None,
+            last_direct_frame: None,
+            last_flash_save: None,
+        }
+    }
+
+    fn save_flash(&mut self, hal: &dyn DramHal) -> Result<(), HalError> {
+        if let Some(prev) = self.last_flash_save {
+            if prev.elapsed() < Duration::from_millis(FLASH_SAVE_COOLDOWN_MS) {
+                return Err(HalError::Unsupported(
+                    "Flash Save cooldown active (wait 5 seconds between EEPROM writes)",
+                ));
+            }
+        }
+        let res = hal.save_to_flash();
+        if res.is_ok() {
+            self.last_flash_save = Some(Instant::now());
+        }
+        res
+    }
 }
 
 fn worker_loop(
@@ -148,23 +195,23 @@ fn worker_loop(
     initial: &LightingMode,
 ) {
     let mut audio = AudioMonitor::new();
-    let mut state = activate_mode(hal, initial, &mut audio, preview);
+    let mut tracker = WorkerTracker::new();
+    let mut state = activate_mode(hal, initial, &mut audio, preview, &mut tracker)
+        .unwrap_or(ActiveState::Idle);
 
     loop {
         let next_msg = match &state {
-            // Static and Off modes: block infinitely on `rx.recv()` -> 0 wakeups, 0.0% CPU!
+            // Static, Off, HardwareDefault, and PerLedStatic: block until next command -> 0.0% CPU.
             ActiveState::Idle => match rx.recv() {
                 Ok(cmd) => Some(cmd),
                 Err(_) => break,
             },
-            ActiveState::Syncing(_, _) => {
-                match rx.recv_timeout(Duration::from_millis(SYNC_INTERVAL_MS)) {
-                    Ok(cmd) => Some(cmd),
-                    Err(RecvTimeoutError::Timeout) => None,
-                    Err(RecvTimeoutError::Disconnected) => break,
-                }
-            }
-            ActiveState::Canvas(_, _, next_deadline) => {
+            ActiveState::Syncing(sync) => match rx.recv_timeout(sync.next_wait) {
+                Ok(cmd) => Some(cmd),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => break,
+            },
+            ActiveState::Canvas { next_deadline, .. } => {
                 let wait = next_deadline.saturating_duration_since(Instant::now());
                 match rx.recv_timeout(wait) {
                     Ok(cmd) => Some(cmd),
@@ -177,7 +224,7 @@ fn worker_loop(
         if let Some(cmd) = next_msg {
             match cmd {
                 EngineCmd::Apply(mode) => {
-                    // Drain any stacked slider/color-picker updates so we only apply the newest!
+                    // Drain any stacked slider/color-picker updates so we only apply the newest.
                     let mut latest = mode;
                     let mut shutdown = false;
                     let mut pending_flash = Vec::new();
@@ -191,16 +238,20 @@ fn worker_loop(
                             }
                         }
                     }
-                    state = activate_mode(hal, &latest, &mut audio, preview);
+                    if let Some(next_state) =
+                        activate_mode(hal, &latest, &mut audio, preview, &mut tracker)
+                    {
+                        state = next_state;
+                    }
                     for reply in pending_flash {
-                        let _ = reply.send(hal.save_to_flash());
+                        let _ = reply.send(tracker.save_flash(hal));
                     }
                     if shutdown {
                         break;
                     }
                 }
                 EngineCmd::SaveFlash(reply) => {
-                    let _ = reply.send(hal.save_to_flash());
+                    let _ = reply.send(tracker.save_flash(hal));
                 }
                 EngineCmd::Shutdown => break,
             }
@@ -210,29 +261,49 @@ fn worker_loop(
         // Timer wakeup handler:
         match &mut state {
             ActiveState::Idle => {}
-            ActiveState::Syncing(hw_cmd, t0) => {
-                let ticks = (t0.elapsed().as_secs_f64() * 1000.0 * TICKS_PER_MS) as u64;
-                if let Err(err) = hal.synchronize(hw_cmd, ticks) {
-                    tracing::debug!("hardware sync transient error: {err}");
-                    // Bounded single retry after 300 ms if bus was temporarily busy.
-                    if let Ok(interrupt) = rx.recv_timeout(Duration::from_millis(300)) {
-                        match interrupt {
-                            EngineCmd::Apply(mode) => {
-                                state = activate_mode(hal, &mode, &mut audio, preview);
-                            }
-                            EngineCmd::SaveFlash(reply) => {
-                                let _ = reply.send(hal.save_to_flash());
-                            }
-                            EngineCmd::Shutdown => break,
+            ActiveState::Syncing(sync) => {
+                let elapsed_ms = sync.t0.elapsed().as_secs_f64() * 1000.0;
+                match hal.synchronize(&sync.cmd, elapsed_ms) {
+                    Ok(true) => {
+                        sync.retry_count = 0;
+                        sync.consecutive_errors = 0;
+                        sync.next_wait = Duration::from_millis(SYNC_INTERVAL_MS);
+                    }
+                    Ok(false) => {
+                        sync.retry_count = sync.retry_count.saturating_add(1);
+                        if sync.retry_count <= 2 {
+                            sync.next_wait = Duration::from_millis(SYNC_RETRY_MS);
+                        } else {
+                            sync.retry_count = 0;
+                            sync.next_wait = Duration::from_millis(SYNC_INTERVAL_MS);
                         }
-                    } else {
-                        let retry_ticks =
-                            (t0.elapsed().as_secs_f64() * 1000.0 * TICKS_PER_MS) as u64;
-                        let _ = hal.synchronize(hw_cmd, retry_ticks);
+                    }
+                    Err(err) => {
+                        sync.consecutive_errors = sync.consecutive_errors.saturating_add(1);
+                        if sync.consecutive_errors == 1 {
+                            tracing::warn!("hardware sync error: {err}");
+                        } else {
+                            tracing::debug!(
+                                "hardware sync backoff (#{}): {err}",
+                                sync.consecutive_errors
+                            );
+                        }
+                        let backoff_ms = match sync.consecutive_errors {
+                            1 => 300,
+                            2 => 600,
+                            3 => 1500,
+                            _ => 3000,
+                        };
+                        sync.next_wait = Duration::from_millis(backoff_ms);
                     }
                 }
             }
-            ActiveState::Canvas(cfg, t0, next_deadline) => {
+            ActiveState::Canvas {
+                cfg,
+                t0,
+                next_deadline,
+                consecutive_errors,
+            } => {
                 let bands = if cfg.mode == CanvasMode::AudioReactive {
                     audio.bands()
                 } else {
@@ -245,15 +316,37 @@ fn worker_loop(
                 if let Ok(mut guard) = preview.lock() {
                     *guard = frame;
                 }
-                if let Err(err) = hal.apply_direct_frame(&frame) {
-                    tracing::debug!("direct frame write error: {err}");
-                }
+
                 let period = Duration::from_millis(1000 / DIRECT_FPS);
-                let now = Instant::now();
-                *next_deadline += period;
-                if *next_deadline < now {
-                    // Skip missed frames rather than accumulating a backlog.
-                    *next_deadline = now + period;
+                if tracker.last_direct_frame == Some(frame) {
+                    *consecutive_errors = 0;
+                    advance_deadline(next_deadline, period);
+                } else {
+                    match hal.apply_direct_frame(&frame) {
+                        Ok(()) => {
+                            tracker.last_direct_frame = Some(frame);
+                            *consecutive_errors = 0;
+                            advance_deadline(next_deadline, period);
+                        }
+                        Err(err) => {
+                            tracker.last_direct_frame = None;
+                            *consecutive_errors = consecutive_errors.saturating_add(1);
+                            if *consecutive_errors == 1 {
+                                tracing::warn!("direct frame write error: {err}");
+                            } else {
+                                tracing::debug!(
+                                    "direct frame backoff (#{}): {err}",
+                                    *consecutive_errors
+                                );
+                            }
+                            let backoff_ms = match *consecutive_errors {
+                                1 => 200,
+                                2 => 500,
+                                _ => 1000,
+                            };
+                            *next_deadline = Instant::now() + Duration::from_millis(backoff_ms);
+                        }
+                    }
                 }
             }
         }
@@ -262,27 +355,64 @@ fn worker_loop(
     audio.stop();
 }
 
+fn advance_deadline(next_deadline: &mut Instant, period: Duration) {
+    let now = Instant::now();
+    *next_deadline += period;
+    if *next_deadline < now {
+        // Skip missed frames rather than accumulating a burst backlog.
+        *next_deadline = now + period;
+    }
+}
+
 fn activate_mode(
     hal: &dyn DramHal,
     mode: &LightingMode,
     audio: &mut AudioMonitor,
     preview: &Mutex<[[Rgb; LEDS_PER_STICK]; 2]>,
-) -> ActiveState {
+    tracker: &mut WorkerTracker,
+) -> Option<ActiveState> {
     match mode {
         LightingMode::Hardware(hw) => {
             audio.stop();
+            tracker.last_direct_frame = None;
             let resolved = resolve_hardware_command(hw);
-            if let Err(err) = hal.apply_hardware_effect(&resolved) {
-                tracing::warn!("failed applying hardware mode {:?}: {err}", hw.mode);
-            }
             update_hw_preview(hw, preview);
+
+            if tracker.last_hw_cmd == Some(resolved) {
+                return None;
+            }
+
+            if let Some(prev) = tracker.last_hw_apply {
+                let min_gap = Duration::from_millis(MIN_HW_APPLY_INTERVAL_MS);
+                let elapsed = prev.elapsed();
+                if elapsed < min_gap {
+                    thread::sleep(min_gap - elapsed);
+                }
+            }
+
+            match hal.apply_hardware_effect(&resolved) {
+                Ok(()) => tracker.last_hw_cmd = Some(resolved),
+                Err(err) => {
+                    tracker.last_hw_cmd = None;
+                    tracing::warn!("failed applying hardware mode {:?}: {err}", hw.mode);
+                }
+            }
+            tracker.last_hw_apply = Some(Instant::now());
+
             if resolved.needs_sync {
-                ActiveState::Syncing(resolved, Instant::now())
+                Some(ActiveState::Syncing(SyncState {
+                    cmd: resolved,
+                    t0: Instant::now(),
+                    next_wait: Duration::from_millis(SYNC_INIT_MIN_WAIT_MS),
+                    retry_count: 0,
+                    consecutive_errors: 0,
+                }))
             } else {
-                ActiveState::Idle
+                Some(ActiveState::Idle)
             }
         }
         LightingMode::Canvas(canvas) => {
+            tracker.last_hw_cmd = None;
             if canvas.mode == CanvasMode::AudioReactive {
                 audio.start();
             } else {
@@ -298,14 +428,26 @@ fn activate_mode(
             if let Ok(mut guard) = preview.lock() {
                 *guard = frame;
             }
-            if let Err(err) = hal.apply_direct_frame(&frame) {
-                tracing::warn!("failed applying canvas frame: {err}");
+            if tracker.last_direct_frame != Some(frame) {
+                match hal.apply_direct_frame(&frame) {
+                    Ok(()) => tracker.last_direct_frame = Some(frame),
+                    Err(err) => {
+                        tracker.last_direct_frame = None;
+                        tracing::warn!("failed applying canvas frame: {err}");
+                    }
+                }
             }
-            ActiveState::Canvas(
-                canvas.clone(),
-                now,
-                now + Duration::from_millis(1000 / DIRECT_FPS),
-            )
+
+            if canvas.mode == CanvasMode::PerLedStatic {
+                Some(ActiveState::Idle)
+            } else {
+                Some(ActiveState::Canvas {
+                    cfg: canvas.clone(),
+                    t0: now,
+                    next_deadline: now + Duration::from_millis(1000 / DIRECT_FPS),
+                    consecutive_errors: 0,
+                })
+            }
         }
     }
 }
@@ -325,9 +467,94 @@ mod tests {
     use super::*;
     use d50_hal::MockBackend;
 
+    struct ArcHal<T>(Arc<T>);
+
+    impl<T: DramHal> DramHal for ArcHal<T> {
+        fn backend_name(&self) -> &'static str {
+            self.0.backend_name()
+        }
+        fn capabilities(&self) -> HalCapabilities {
+            self.0.capabilities()
+        }
+        fn sticks(&self) -> &[StickInfo] {
+            self.0.sticks()
+        }
+        fn apply_hardware_effect(&self, cmd: &ResolvedHwCommand) -> Result<(), HalError> {
+            self.0.apply_hardware_effect(cmd)
+        }
+        fn apply_direct_frame(&self, frames: &[[Rgb; LEDS_PER_STICK]]) -> Result<(), HalError> {
+            self.0.apply_direct_frame(frames)
+        }
+        fn synchronize(&self, cmd: &ResolvedHwCommand, elapsed_ms: f64) -> Result<bool, HalError> {
+            self.0.synchronize(cmd, elapsed_ms)
+        }
+        fn save_to_flash(&self) -> Result<(), HalError> {
+            self.0.save_to_flash()
+        }
+        fn read_spd_modules(&self) -> Result<Vec<d50_protocol::SpdModuleInfo>, HalError> {
+            self.0.read_spd_modules()
+        }
+    }
+
+    struct ScriptedSyncHal {
+        sticks: Vec<StickInfo>,
+        outcomes: Mutex<Vec<Result<bool, HalError>>>,
+        calls: Mutex<Vec<f64>>,
+    }
+
+    impl ScriptedSyncHal {
+        fn new(outcomes: Vec<Result<bool, HalError>>) -> Self {
+            Self {
+                sticks: MockBackend::new_d50_dual_stick().sticks().to_vec(),
+                outcomes: Mutex::new(outcomes),
+                calls: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl DramHal for ScriptedSyncHal {
+        fn backend_name(&self) -> &'static str {
+            "Scripted"
+        }
+        fn capabilities(&self) -> HalCapabilities {
+            HalCapabilities {
+                supports_flash_save: false,
+                supports_spd_read: false,
+                requires_elevation: false,
+            }
+        }
+        fn sticks(&self) -> &[StickInfo] {
+            &self.sticks
+        }
+        fn apply_hardware_effect(&self, _cmd: &ResolvedHwCommand) -> Result<(), HalError> {
+            Ok(())
+        }
+        fn apply_direct_frame(&self, _frames: &[[Rgb; LEDS_PER_STICK]]) -> Result<(), HalError> {
+            Ok(())
+        }
+        fn synchronize(
+            &self,
+            _cmd: &ResolvedHwCommand,
+            elapsed_ms: f64,
+        ) -> Result<bool, HalError> {
+            self.calls.lock().unwrap().push(elapsed_ms);
+            let mut list = self.outcomes.lock().unwrap();
+            if list.is_empty() {
+                Ok(true)
+            } else {
+                list.remove(0)
+            }
+        }
+        fn save_to_flash(&self) -> Result<(), HalError> {
+            Ok(())
+        }
+        fn read_spd_modules(&self) -> Result<Vec<d50_protocol::SpdModuleInfo>, HalError> {
+            Ok(Vec::new())
+        }
+    }
+
     #[test]
     fn static_mode_issues_zero_sync_calls() {
-        // Verify pure MockBackend through LightingEngine in Static mode waits without syncing.
         let mock = Box::new(MockBackend::new_d50_dual_stick());
         let engine = LightingEngine::start(
             mock,
@@ -346,38 +573,10 @@ mod tests {
     }
 
     #[test]
-    fn shared_mock_verifies_zero_sync_on_static_and_flash_save() {
-        struct SharedMock(Arc<MockBackend>);
-        impl DramHal for SharedMock {
-            fn backend_name(&self) -> &'static str {
-                self.0.backend_name()
-            }
-            fn capabilities(&self) -> HalCapabilities {
-                self.0.capabilities()
-            }
-            fn sticks(&self) -> &[StickInfo] {
-                self.0.sticks()
-            }
-            fn apply_hardware_effect(&self, cmd: &ResolvedHwCommand) -> Result<(), HalError> {
-                self.0.apply_hardware_effect(cmd)
-            }
-            fn apply_direct_frame(&self, frames: &[[Rgb; LEDS_PER_STICK]]) -> Result<(), HalError> {
-                self.0.apply_direct_frame(frames)
-            }
-            fn synchronize(&self, cmd: &ResolvedHwCommand, ticks: u64) -> Result<(), HalError> {
-                self.0.synchronize(cmd, ticks)
-            }
-            fn save_to_flash(&self) -> Result<(), HalError> {
-                self.0.save_to_flash()
-            }
-            fn read_spd_modules(&self) -> Result<Vec<d50_protocol::SpdModuleInfo>, HalError> {
-                self.0.read_spd_modules()
-            }
-        }
-
+    fn shared_mock_verifies_zero_sync_on_static_and_flash_cooldown() {
         let inner = Arc::new(MockBackend::new_d50_dual_stick());
         let engine = LightingEngine::start(
-            Box::new(SharedMock(Arc::clone(&inner))),
+            Box::new(ArcHal(Arc::clone(&inner))),
             LightingMode::Hardware(HardwareConfig {
                 mode: HardwareMode::Static,
                 color: Rgb::new(0, 255, 0),
@@ -389,12 +588,96 @@ mod tests {
 
         thread::sleep(Duration::from_millis(120));
         engine.save_flash().unwrap();
+        // Second immediate flash save must be blocked by the 5 s EEPROM wear guard.
+        assert!(engine.save_flash().is_err());
+
+        // HardwareDefault also must not issue sync ticks.
+        engine
+            .apply(LightingMode::Hardware(HardwareConfig {
+                mode: HardwareMode::HardwareDefault,
+                ..Default::default()
+            }))
+            .unwrap();
+        thread::sleep(Duration::from_millis(140));
         drop(engine);
 
         let snap = inner.snapshot();
-        assert_eq!(snap.hw_commands.len(), 1);
+        assert_eq!(snap.hw_commands.len(), 2);
         assert_eq!(snap.hw_commands[0].scaled_color, Rgb::new(0, 128, 0));
         assert_eq!(snap.sync_calls, 0);
         assert_eq!(snap.flash_saves, 1);
+    }
+
+    #[test]
+    fn per_led_static_canvas_writes_once_and_idles() {
+        let inner = Arc::new(MockBackend::new_d50_dual_stick());
+        let mut cfg = CanvasConfig {
+            mode: CanvasMode::PerLedStatic,
+            brightness: 100,
+            ..Default::default()
+        };
+        cfg.per_led[0] = Rgb::new(10, 20, 30);
+
+        let engine =
+            LightingEngine::start(Box::new(ArcHal(Arc::clone(&inner))), LightingMode::Canvas(cfg))
+                .unwrap();
+
+        thread::sleep(Duration::from_millis(140));
+        drop(engine);
+
+        let snap = inner.snapshot();
+        assert_eq!(snap.direct_frames.len(), 1);
+        assert_eq!(snap.direct_frames[0][0][0], Rgb::new(10, 20, 30));
+    }
+
+    #[test]
+    fn dead_zone_skip_triggers_300ms_retry_then_resumes_850ms() {
+        let hal = Arc::new(ScriptedSyncHal::new(vec![Ok(false), Ok(true)]));
+        let engine = LightingEngine::start(
+            Box::new(ArcHal(Arc::clone(&hal))),
+            LightingMode::Hardware(HardwareConfig {
+                mode: HardwareMode::RainbowWave,
+                ..Default::default()
+            }),
+        )
+        .unwrap();
+
+        // Expect initial call around 90 ms and 300 ms retry around 390 ms; stay well below 1240 ms.
+        thread::sleep(Duration::from_millis(550));
+        drop(engine);
+
+        let calls = hal.calls.lock().unwrap();
+        assert_eq!(calls.len(), 2, "expected initial + 300 ms retry: {calls:?}");
+        assert!(calls[0] >= 70.0, "must wait past dead-zone: {calls:?}");
+        assert!(
+            calls[1] - calls[0] >= 250.0 && calls[1] - calls[0] < 500.0,
+            "second sync should fire after ~300 ms retry: {calls:?}"
+        );
+    }
+
+    #[test]
+    fn sync_error_circuit_breaker_backs_off() {
+        let hal = Arc::new(ScriptedSyncHal::new(vec![
+            Err(HalError::WorkerClosed),
+            Err(HalError::WorkerClosed),
+            Err(HalError::WorkerClosed),
+            Err(HalError::WorkerClosed),
+        ]));
+        let engine = LightingEngine::start(
+            Box::new(ArcHal(Arc::clone(&hal))),
+            LightingMode::Hardware(HardwareConfig {
+                mode: HardwareMode::Breathing,
+                ..Default::default()
+            }),
+        )
+        .unwrap();
+
+        // Schedule: 90 ms (err#1 -> wait 300) -> 390 ms (err#2 -> wait 600) -> 990 ms.
+        // At 600 ms total, at most 2 calls must have occurred (proving backoff >= 600 ms).
+        thread::sleep(Duration::from_millis(600));
+        drop(engine);
+
+        let calls = hal.calls.lock().unwrap();
+        assert_eq!(calls.len(), 2, "expected backoff to suppress retries: {calls:?}");
     }
 }

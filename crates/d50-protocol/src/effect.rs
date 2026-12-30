@@ -18,8 +18,21 @@ pub const TICKS_PER_MS: f64 = 30.0;
 /// Phase shift in ticks per stick used to turn vertical animations into horizontal/diagonal waves.
 pub const WAVE_PHASE_SHIFT_TICKS: i32 = 330;
 
-/// Software Direct-mode frame rate cap (25 FPS -> 40 ms period).
-pub const DIRECT_FPS: u64 = 25;
+/// Minimum wait after starting a synchronized hardware effect before the first sync write,
+/// placing the frame counter cleanly past XPG Prime's `71 ms` wrap dead-zone.
+pub const SYNC_INIT_MIN_WAIT_MS: u64 = 90;
+
+/// Retry interval (ms) when `Synchronize` is skipped at a wrap boundary (`Ok(false)`).
+pub const SYNC_RETRY_MS: u64 = 300;
+
+/// Minimum spacing (ms) enforced between back-to-back hardware effect transitions.
+pub const MIN_HW_APPLY_INTERVAL_MS: u64 = 40;
+
+/// Minimum cooldown (ms) between non-volatile `EEPROM` flash writes (`0x80A0 = 0xAA`).
+pub const FLASH_SAVE_COOLDOWN_MS: u64 = 5_000;
+
+/// Software Direct-mode frame rate cap (`20 FPS` -> `50 ms` period for safe `SMBus` headroom).
+pub const DIRECT_FPS: u64 = 20;
 
 /// Hardware-accelerated lighting modes executed directly by the ENE microcontroller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -55,7 +68,13 @@ impl HardwareMode {
     /// Returns whether this mode requires periodic `Synchronize()` heartbeats.
     #[inline]
     pub const fn requires_sync(self) -> bool {
-        !matches!(self, Self::Off | Self::Static)
+        !matches!(self, Self::Off | Self::Static | Self::HardwareDefault)
+    }
+
+    /// Returns whether this mode supports configurable lighting direction.
+    #[inline]
+    pub const fn supports_direction(self) -> bool {
+        matches!(self, Self::RainbowWave | Self::Comet | Self::MovingFlash)
     }
 
     /// Returns whether the mode honors a user-chosen RGB color (unless `spectrum` is enabled).
@@ -285,7 +304,7 @@ pub fn resolve_hardware_command(cfg: &HardwareConfig) -> ResolvedHwCommand {
         _ => cfg.color.scale_brightness(cfg.brightness),
     };
     let speed_i8 = if cfg.mode.supports_speed() {
-        ui_speed_to_ene_i8(cfg.speed)
+        ui_speed_to_ene_i8(cfg.speed).clamp(-2, 2)
     } else {
         0
     };
@@ -409,7 +428,7 @@ pub fn resolve_hardware_command(cfg: &HardwareConfig) -> ResolvedHwCommand {
             direction: 0,
             phase_shift_ticks: 0,
             is_rainbow: true,
-            needs_sync: true,
+            needs_sync: false,
         },
     }
 }
@@ -432,6 +451,13 @@ mod tests {
         assert!(!st.needs_sync);
         assert_eq!(st.hal_effect_id, 1);
         assert_eq!(st.scaled_color, Rgb::DEFAULT_ORCHID);
+
+        let hw_default = resolve_hardware_command(&HardwareConfig {
+            mode: HardwareMode::HardwareDefault,
+            ..Default::default()
+        });
+        assert!(!hw_default.needs_sync);
+        assert_eq!(hw_default.hal_effect_id, 255);
     }
 
     #[test]

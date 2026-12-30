@@ -6,7 +6,7 @@
 
 use crate::{DramHal, HalCapabilities, HalError, StickInfo};
 use d50_protocol::spd::SpdModuleInfo;
-use d50_protocol::{ResolvedHwCommand, Rgb, LEDS_PER_STICK, TICKS_PER_MS};
+use d50_protocol::{compute_sync_ticks, ResolvedHwCommand, Rgb, LEDS_PER_STICK};
 use std::ffi::c_void;
 use std::ptr::null_mut;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -20,6 +20,7 @@ use windows_sys::Win32::System::Com::{
 // Verified against `AacHal_x64.dll` and `ene_hal_wrapper.node`:
 const CLSID_ENE_DRAM_AIO: GUID = GUID::from_u128(0x84D8_717B_4E1F_4607_9C1A_14E1_BDB7_B675);
 const IID_IAAC_LED_DEVICE_HAL: GUID = GUID::from_u128(0xF2C8_D5B4_3854_4325_8A4F_FD7C_5072_E3B9);
+const HRESULT_E_FAIL: u32 = 0x8000_4005;
 
 type FnRelease = unsafe extern "system" fn(*mut c_void) -> u32;
 type FnEnumerate = unsafe extern "system" fn(*mut c_void, *mut *mut c_void, *mut u32) -> HRESULT;
@@ -32,7 +33,7 @@ type FnSetEffectOptSpeed =
 enum ComMsg {
     ApplyHw(ResolvedHwCommand, Sender<Result<(), HalError>>),
     ApplyDirect(Vec<[Rgb; LEDS_PER_STICK]>, Sender<Result<(), HalError>>),
-    Sync(ResolvedHwCommand, u64, Sender<Result<(), HalError>>),
+    Sync(ResolvedHwCommand, f64, Sender<Result<bool, HalError>>),
     Shutdown,
 }
 
@@ -96,13 +97,13 @@ impl DramHal for EneComBackend {
         rx.recv().map_err(|_| HalError::WorkerClosed)?
     }
 
-    fn synchronize(&self, cmd: &ResolvedHwCommand, base_ticks: u64) -> Result<(), HalError> {
+    fn synchronize(&self, cmd: &ResolvedHwCommand, elapsed_ms: f64) -> Result<bool, HalError> {
         if !cmd.needs_sync {
-            return Ok(());
+            return Ok(true);
         }
         let (tx, rx) = mpsc::channel();
         self.tx
-            .send(ComMsg::Sync(*cmd, base_ticks, tx))
+            .send(ComMsg::Sync(*cmd, elapsed_ms, tx))
             .map_err(|_| HalError::WorkerClosed)?;
         rx.recv().map_err(|_| HalError::WorkerClosed)?
     }
@@ -239,18 +240,21 @@ fn com_worker_main(init_tx: &Sender<Result<Vec<StickInfo>, HalError>>, cmd_rx: &
     }
     let _ = init_tx.send(Ok(infos.clone()));
 
+    let mut color_scratch = Vec::<u32>::with_capacity(LEDS_PER_STICK);
+    let mut tick_scratch = Vec::<u64>::with_capacity(devs.len());
+
     while let Ok(msg) = cmd_rx.recv() {
         match msg {
             ComMsg::ApplyHw(cmd, reply) => {
-                let res = apply_hw_com(&devs, &infos, &cmd);
+                let res = apply_hw_com(&devs, &infos, &cmd, &mut color_scratch);
                 let _ = reply.send(res);
             }
             ComMsg::ApplyDirect(frames, reply) => {
-                let res = apply_direct_com(&devs, &infos, &frames);
+                let res = apply_direct_com(&devs, &infos, &frames, &mut color_scratch);
                 let _ = reply.send(res);
             }
-            ComMsg::Sync(cmd, base_ticks, reply) => {
-                let res = sync_com(&devs, &cmd, base_ticks);
+            ComMsg::Sync(cmd, elapsed_ms, reply) => {
+                let res = sync_com(&devs, &infos, &cmd, elapsed_ms, &mut tick_scratch);
                 let _ = reply.send(res);
             }
             ComMsg::Shutdown => break,
@@ -290,14 +294,21 @@ fn apply_hw_com(
     devs: &[ComPtr],
     infos: &[StickInfo],
     cmd: &ResolvedHwCommand,
+    colors: &mut Vec<u32>,
 ) -> Result<(), HalError> {
     let colorref = cmd.scaled_color.to_colorref();
-    let use_basic = cmd.speed_i8 == 0 && cmd.direction == 0;
-    let speed_u32 = i32::from(cmd.speed_i8) as u32;
-    let dir_u32 = u32::from(cmd.direction);
+    let speed_i8 = cmd.speed_i8.clamp(-2, 2);
+    let speed_u32 = i32::from(speed_i8) as u32;
+    let dir_u32 = if matches!(cmd.hal_effect_id, 5 | 7 | 8 | 9 | 10) {
+        u32::from(cmd.direction)
+    } else {
+        0
+    };
+    let use_basic = speed_i8 == 0 && dir_u32 == 0;
 
     for (dev, info) in devs.iter().zip(infos.iter()) {
-        let colors = vec![colorref; info.led_count];
+        colors.clear();
+        colors.resize(info.led_count, colorref);
         // SAFETY: `SetEffect` is vtable slot 4; `SetEffectOptSpeed` is vtable slot 6.
         let hr = unsafe {
             if use_basic {
@@ -327,9 +338,6 @@ fn apply_hw_com(
             });
         }
     }
-    if cmd.needs_sync {
-        let _ = sync_com(devs, cmd, 0);
-    }
     Ok(())
 }
 
@@ -337,17 +345,20 @@ fn apply_direct_com(
     devs: &[ComPtr],
     infos: &[StickInfo],
     frames: &[[Rgb; LEDS_PER_STICK]],
+    colors: &mut Vec<u32>,
 ) -> Result<(), HalError> {
     for (idx, (dev, info)) in devs.iter().zip(infos.iter()).enumerate() {
         let stick_leds = frames
             .get(idx)
             .copied()
             .unwrap_or([Rgb::BLACK; LEDS_PER_STICK]);
-        let colors: Vec<u32> = stick_leds
-            .iter()
-            .take(info.led_count)
-            .map(|c| c.to_colorref())
-            .collect();
+        colors.clear();
+        colors.extend(
+            stick_leds
+                .iter()
+                .take(info.led_count)
+                .map(|c| c.to_colorref()),
+        );
         // SAFETY: `SetEffect` (slot 4) with `effectId = 0` sets Direct/Manual per-LED colors.
         let hr = unsafe {
             let fn_set: FnSetEffect = dev.vtable_slot(4);
@@ -363,29 +374,52 @@ fn apply_direct_com(
     Ok(())
 }
 
-fn sync_com(devs: &[ComPtr], cmd: &ResolvedHwCommand, base_ticks: u64) -> Result<(), HalError> {
-    let base = if base_ticks == 0 {
-        // Fallback tick count if caller passed 0; scheduler passes monotonic QPC-derived ticks.
-        (30.0 * TICKS_PER_MS) as u64
-    } else {
-        base_ticks
-    };
-    for (idx, dev) in devs.iter().enumerate() {
-        let shift = i64::from(cmd.phase_shift_ticks) * i64::try_from(idx).unwrap_or(0);
-        let tick = base.saturating_add_signed(shift);
+fn sync_com(
+    devs: &[ComPtr],
+    infos: &[StickInfo],
+    cmd: &ResolvedHwCommand,
+    elapsed_ms: f64,
+    ticks: &mut Vec<u64>,
+) -> Result<bool, HalError> {
+    ticks.clear();
+    for (idx, info) in infos.iter().enumerate() {
+        let shift = cmd
+            .phase_shift_ticks
+            .saturating_mul(i32::try_from(idx).unwrap_or(0));
+        let Some(tick) = compute_sync_ticks(
+            cmd.hal_effect_id,
+            info.led_count,
+            cmd.speed_i8,
+            cmd.direction,
+            shift,
+            elapsed_ms,
+        ) else {
+            return Ok(false);
+        };
+        ticks.push(tick);
+    }
+
+    let mut all_synced = true;
+    for (dev, tick) in devs.iter().zip(ticks.iter().copied()) {
         // SAFETY: `IAacLedDevice::Synchronize` is vtable slot 5.
         let hr = unsafe {
             let fn_sync: FnSynchronize = dev.vtable_slot(5);
             fn_sync(dev.0, cmd.hal_effect_id, tick)
         };
         if hr < 0 {
-            return Err(HalError::ComCall {
-                op: "Synchronize",
-                hr: hr as u32,
-            });
+            let code = hr as u32;
+            if code == HRESULT_E_FAIL {
+                // `AacHal_x64.dll::AURACtrl::Sync` returns E_FAIL on boundary frames; retry cleanly.
+                all_synced = false;
+            } else {
+                return Err(HalError::ComCall {
+                    op: "Synchronize",
+                    hr: code,
+                });
+            }
         }
     }
-    Ok(())
+    Ok(all_synced)
 }
 
 /// Minimal deterministic parser for `IAacLedDevice::GetCapability` XML.

@@ -118,8 +118,11 @@ pub trait DramHal: Send + Sync {
     /// Sends a per-LED software Direct frame (`frames[stick_idx][led_idx]`).
     fn apply_direct_frame(&self, frames: &[[Rgb; LEDS_PER_STICK]]) -> Result<(), HalError>;
 
-    /// Synchronizes animated hardware effects using a monotonic 30-ticks/ms counter.
-    fn synchronize(&self, cmd: &ResolvedHwCommand, base_ticks: u64) -> Result<(), HalError>;
+    /// Synchronizes animated hardware effects using elapsed milliseconds since activation.
+    ///
+    /// Returns `Ok(true)` if all sticks were synchronized, `Ok(false)` if intentionally skipped
+    /// inside a wrap-boundary dead-zone or safe-frame guard, or `Err` on a bus/COM failure.
+    fn synchronize(&self, cmd: &ResolvedHwCommand, elapsed_ms: f64) -> Result<bool, HalError>;
 
     /// Commits the current hardware configuration to non-volatile EEPROM flash (`0x80A0 = 0xAA`).
     fn save_to_flash(&self) -> Result<(), HalError>;

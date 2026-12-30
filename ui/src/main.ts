@@ -15,7 +15,7 @@ function bootstrap() {
   let state: AppBootstrapState | null = null;
   let activeTab: ActiveTab = "lighting";
   let profileMenuOpen = false;
-  let previewDebounce = 0;
+  let staticPreviewTimer = 0;
 
   // --- Titlebar (57px exact XPG Prime dark chrome) ---
   const titlebar = document.createElement("header");
@@ -342,6 +342,7 @@ function bootstrap() {
 
   // Panels + Visualizer
   const commitMode = async (lighting: LightingMode) => {
+    window.clearTimeout(staticPreviewTimer);
     if (!state) return;
     const next = await api.setLighting(lighting);
     applyState(next);
@@ -351,10 +352,13 @@ function bootstrap() {
     if (!state) return;
     const mode: LightingMode = { kind: "hardware", ...cfg };
     visualizer.setMode(mode, state.hardware);
-    window.clearTimeout(previewDebounce);
-    previewDebounce = window.setTimeout(() => {
+    // Keep slider/color-picker dragging purely in the UI preview for all animated modes.
+    // Only Solid Static mode mirrors live color drags to hardware, rate-limited to >= 200 ms.
+    if (cfg.mode !== "static") return;
+    window.clearTimeout(staticPreviewTimer);
+    staticPreviewTimer = window.setTimeout(() => {
       void api.setLighting(mode).then(applyState);
-    }, 35);
+    }, 200);
   };
 
   const lightingPanel = createLightingPanel({

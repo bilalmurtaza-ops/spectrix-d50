@@ -336,13 +336,35 @@ export function createD50Visualizer(callbacks: VisualizerCallbacks = {}): Visual
   };
 }
 
+function speedStepIndex(speedPct: number): number {
+  if (speedPct <= 12) return 0; // 1% slowest (+2)
+  if (speedPct <= 37) return 1; // 25% (+1)
+  if (speedPct <= 62) return 2; // 50% (0)
+  if (speedPct <= 87) return 3; // 75% (-1)
+  return 4; // 100% fastest (-2)
+}
+
 function renderHardwarePreview(hw: Extract<LightingMode, { kind: "hardware" }>, t: number): Rgb[][] {
-  const speedScale = 0.35 + (hw.speed / 100) * 1.9;
+  const step = speedStepIndex(hw.speed);
   const scaledBase = scaleBrightness(hw.color, hw.brightness);
+  const specBase = hw.spectrum ? { r: 255, g: 255, b: 255 } : scaledBase;
   const frame: Rgb[][] = [
     new Array<Rgb>(8).fill({ r: 0, g: 0, b: 0 }),
     new Array<Rgb>(8).fill({ r: 0, g: 0, b: 0 }),
   ];
+
+  // Exact 8-LED cycle durations (frames * frame_ms[step] / 1000) matching Table B:
+  const breathingCycle = (188 * [50, 40, 30, 20, 10][step]!) / 1000;
+  const strobingCycle = (50 * [50, 45, 40, 35, 30][step]!) / 1000;
+  const colorCycleSec = (255 * [53, 42, 31, 20, 9][step]!) / 1000;
+  const rainbowCycleSec = (255 * [20, 17.5, 15, 12.5, 10][step]!) / 1000;
+  const cometFrames = hw.linear_direction === "back_and_forth" ? 42 : 18;
+  const cometCycleSec = (cometFrames * [140, 120, 100, 80, 60][step]!) / 1000;
+  const flashFrames = hw.linear_direction === "back_and_forth" ? 62 : 32;
+  const flashCycleSec = (flashFrames * [61, 54, 47, 40, 33][step]!) / 1000;
+  const waveCycleSec = (50 * [54, 47, 40, 33, 26][step]!) / 1000;
+  const yoyoCycleSec = (112 * [31.875, 27.7, 23.125, 18.75, 14.375][step]!) / 1000;
+  const starryCycleSec = (25 * [47.5, 40, 32.5, 25, 17.5][step]!) / 1000;
 
   for (let s = 0; s < 2; s++) {
     for (let k = 0; k < 8; k++) {
@@ -356,10 +378,10 @@ function renderHardwarePreview(hw: Extract<LightingMode, { kind: "hardware" }>, 
           c = scaledBase;
           break;
         case "breathing": {
-          const pulse = 0.5 - 0.5 * Math.cos(t * speedScale * Math.PI);
-          const base = hw.spectrum
-            ? sampleSpectrum(Math.floor((t * speedScale) / 2) / 6)
-            : scaledBase;
+          const cyc = Math.floor(t / breathingCycle);
+          const local = (t / breathingCycle) % 1;
+          const pulse = 0.5 - 0.5 * Math.cos(local * 2 * Math.PI);
+          const base = hw.spectrum ? sampleSpectrum(cyc / 6) : scaledBase;
           c = {
             r: Math.round(base.r * pulse),
             g: Math.round(base.g * pulse),
@@ -368,54 +390,63 @@ function renderHardwarePreview(hw: Extract<LightingMode, { kind: "hardware" }>, 
           break;
         }
         case "strobing": {
-          const on = ((t * speedScale * 3) % 1) < 0.25;
+          const on = ((t / strobingCycle) % 1) < 0.25;
           c = on ? scaledBase : { r: 0, g: 0, b: 0 };
           break;
         }
         case "color_cycle":
-          c = sampleSpectrum(t * speedScale * 0.25);
+          c = sampleSpectrum(t / colorCycleSec);
           break;
-        case "rainbow_wave":
-        case "wave":
         case "hardware_default": {
-          let phase = t * speedScale * 0.45;
-          const dir = hw.wave_direction;
-          if (dir === "upward") phase = phase + y;
-          else if (dir === "downward") phase = phase - y;
-          else if (dir === "right_to_left") phase = phase + s * 0.35;
-          else if (dir === "left_to_right") phase = phase - s * 0.35;
-          else if (dir === "lower_left") phase = phase - y + s * 0.28;
-          else if (dir === "lower_right") phase = phase - y - s * 0.28;
-          else if (dir === "upper_left") phase = phase + y + s * 0.28;
-          else phase = phase + y - s * 0.28;
+          const phase = t / rainbowCycleSec - y;
           c = sampleSpectrum(phase);
           break;
         }
+        case "rainbow_wave": {
+          const base = t / rainbowCycleSec;
+          const dir = hw.wave_direction;
+          let phase = base - y;
+          if (dir === "upward") phase = base + y;
+          else if (dir === "downward") phase = base - y;
+          else if (dir === "right_to_left") phase = t / colorCycleSec + s * 0.28;
+          else if (dir === "left_to_right") phase = t / colorCycleSec - s * 0.28;
+          else if (dir === "lower_left") phase = base - y + s * 0.28;
+          else if (dir === "lower_right") phase = base - y - s * 0.28;
+          else if (dir === "upper_left") phase = base + y + s * 0.28;
+          else phase = base + y - s * 0.28;
+          c = sampleSpectrum(phase);
+          break;
+        }
+        case "wave":
+          c = sampleSpectrum(t / waveCycleSec - y * 0.65);
+          break;
         case "comet":
         case "moving_flash": {
+          const cycSec = hw.mode === "comet" ? cometCycleSec : flashCycleSec;
+          const norm = (t / cycSec) % 1;
           const dir = hw.linear_direction;
-          let pos = (t * speedScale * 0.85) % 1;
-          if (dir === "opposite") pos = 1 - pos;
-          else if (dir === "back_and_forth") {
-            const cyc = (t * speedScale * 0.85) % 2;
-            pos = cyc < 1 ? cyc : 2 - cyc;
+          let pos = norm;
+          if (dir === "opposite") {
+            pos = 1 - norm;
+          } else if (dir === "back_and_forth") {
+            pos = norm < 0.5 ? norm * 2 : 2 - norm * 2;
           }
           const dist = Math.abs(y - pos);
-          const tail = hw.mode === "comet" ? 0.45 : 0.28;
+          const tail = hw.mode === "comet" ? 0.42 : 0.24;
           const intensity = Math.max(0, 1 - dist / tail);
-          const base = hw.spectrum ? sampleSpectrum(t * 0.15 + y * 0.3) : scaledBase;
+          const base = hw.spectrum ? sampleSpectrum(t / (cycSec * 2.5) + y * 0.35) : specBase;
           c = {
-            r: Math.round(base.r * intensity),
-            g: Math.round(base.g * intensity),
-            b: Math.round(base.b * intensity),
+            r: Math.round(base.r * intensity * intensity),
+            g: Math.round(base.g * intensity * intensity),
+            b: Math.round(base.b * intensity * intensity),
           };
           break;
         }
         case "glowing_yo_yo": {
-          const cyc = (t * speedScale * 0.7) % 2;
-          const pos = cyc < 1 ? cyc : 2 - cyc;
-          const intensity = Math.max(0, 1 - Math.abs(y - pos) * 2.5);
-          const base = sampleSpectrum(t * 0.18);
+          const norm = (t / yoyoCycleSec) % 1;
+          const pos = norm < 0.5 ? norm * 2 : 2 - norm * 2;
+          const intensity = Math.max(0, 1 - Math.abs(y - pos) * 2.4);
+          const base = sampleSpectrum(t / (yoyoCycleSec * 3));
           c = {
             r: Math.round(base.r * intensity),
             g: Math.round(base.g * intensity),
@@ -424,8 +455,8 @@ function renderHardwarePreview(hw: Extract<LightingMode, { kind: "hardware" }>, 
           break;
         }
         case "starry_night": {
-          const tw = 0.5 + 0.5 * Math.sin(t * speedScale * 5 + s * 3.1 + k * 2.7);
-          const base = sampleSpectrum(s * 0.2 + k * 0.12 + t * 0.05);
+          const tw = 0.5 + 0.5 * Math.sin((t / starryCycleSec) * 1.4 + s * 2.9 + k * 2.3);
+          const base = sampleSpectrum(s * 0.22 + k * 0.12 + t / (starryCycleSec * 8));
           c = {
             r: Math.round(base.r * tw * tw),
             g: Math.round(base.g * tw * tw),

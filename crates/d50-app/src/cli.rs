@@ -265,8 +265,8 @@ fn apply_cli_lighting(hal: &dyn DramHal, lighting: &LightingMode) -> Result<(), 
         LightingMode::Hardware(hw) => {
             let cmd = resolve_hardware_command(hw);
             hal.apply_hardware_effect(&cmd).map_err(|e| e.to_string())?;
-            if cmd.needs_sync {
-                hal.synchronize(&cmd, 0).map_err(|e| e.to_string())?;
+            if cmd.needs_sync && !hal.synchronize(&cmd, 120.0).map_err(|e| e.to_string())? {
+                let _ = hal.synchronize(&cmd, 420.0).map_err(|e| e.to_string())?;
             }
             Ok(())
         }

@@ -47,7 +47,7 @@ export function createCanvasPanel(callbacks: CanvasPanelCallbacks): CanvasPanelH
 
   const title = document.createElement("div");
   title.className = "section-title";
-  title.textContent = "Canvas Effect (25 FPS)";
+  title.textContent = "Canvas Effect (20 FPS)";
 
   const modeSelect = document.createElement("select");
   modeSelect.className = "xpg-select";
@@ -164,6 +164,9 @@ export function createCanvasPanel(callbacks: CanvasPanelCallbacks): CanvasPanelH
     },
   });
 
+  const angleWrap = document.createElement("div");
+  angleWrap.className = "angle-wrap";
+
   const angleSlider = createXpgSlider({
     label: "Wave Angle",
     min: 0,
@@ -172,12 +175,53 @@ export function createCanvasPanel(callbacks: CanvasPanelCallbacks): CanvasPanelH
     value: current.angle,
     onInput: (v) => {
       current = { ...current, angle: v };
+      syncAngleButtons();
     },
     onCommit: (v) => {
       current = { ...current, angle: v };
+      syncAngleButtons();
       callbacks.onCommit(current);
     },
   });
+
+  const ANGLE_PRESETS: Array<{ arrow: string; deg: number; label: string }> = [
+    { arrow: "←", deg: 180, label: "Right to Left (180°)" },
+    { arrow: "→", deg: 0, label: "Left to Right (0°)" },
+    { arrow: "↑", deg: 90, label: "Upward (90°)" },
+    { arrow: "↓", deg: 270, label: "Downward (270°)" },
+    { arrow: "↖", deg: 135, label: "Upper Left (135°)" },
+    { arrow: "↗", deg: 45, label: "Upper Right (45°)" },
+    { arrow: "↙", deg: 225, label: "Lower Left (225°)" },
+    { arrow: "↘", deg: 315, label: "Lower Right (315°)" },
+  ];
+
+  const angleQuickRow = document.createElement("div");
+  angleQuickRow.className = "angle-quick-row";
+  const angleQuickButtons = new Map<number, HTMLButtonElement>();
+  for (const preset of ANGLE_PRESETS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "angle-quick-btn";
+    b.textContent = preset.arrow;
+    b.title = preset.label;
+    b.setAttribute("aria-label", preset.label);
+    b.addEventListener("click", () => {
+      current = { ...current, angle: preset.deg };
+      angleSlider.setValue(preset.deg);
+      syncAngleButtons();
+      callbacks.onCommit(current);
+    });
+    angleQuickButtons.set(preset.deg, b);
+    angleQuickRow.appendChild(b);
+  }
+
+  const syncAngleButtons = () => {
+    for (const [deg, b] of angleQuickButtons) {
+      b.classList.toggle("is-active", current.angle === deg);
+    }
+  };
+
+  angleWrap.append(angleSlider.element, angleQuickRow);
 
   const bandwidthSlider = createXpgSlider({
     label: "Bandwidth",
@@ -274,7 +318,7 @@ export function createCanvasPanel(callbacks: CanvasPanelCallbacks): CanvasPanelH
     perLedSection,
     brightnessSlider.element,
     speedSlider.element,
-    angleSlider.element,
+    angleWrap,
     bandwidthSlider.element,
     audioSensSlider.element,
     paletteWrap,
@@ -322,7 +366,10 @@ export function createCanvasPanel(callbacks: CanvasPanelCallbacks): CanvasPanelH
     const m = current.mode;
     perLedSection.style.display = m === "per_led_static" ? "block" : "none";
     speedSlider.element.style.display = m === "per_led_static" || m === "audio_reactive" ? "none" : "block";
-    angleSlider.element.style.display = m === "color_wave" ? "block" : "none";
+    angleWrap.style.display = m === "color_wave" ? "block" : "none";
+    if (m === "color_wave") {
+      syncAngleButtons();
+    }
     bandwidthSlider.element.style.display = m === "color_wave" || m === "ripple" ? "block" : "none";
     audioSensSlider.element.style.display = m === "audio_reactive" ? "block" : "none";
     audioMeterWrap.style.display = m === "audio_reactive" ? "block" : "none";

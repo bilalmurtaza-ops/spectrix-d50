@@ -10,7 +10,10 @@ use d50_protocol::ene::{
     SMBUS_CMD_READ_BYTE, SMBUS_CMD_SET_REG_PTR, SMBUS_CMD_WRITE_BLOCK, SMBUS_CMD_WRITE_BYTE,
 };
 use d50_protocol::spd::{parse_ddr4_spd, SpdModuleInfo, DDR4_SPD_LEN};
-use d50_protocol::{ResolvedHwCommand, Rgb, LEDS_PER_STICK};
+use d50_protocol::{
+    compute_sync_frame_index, compute_sync_ticks, ResolvedHwCommand, Rgb, LEDS_PER_STICK,
+};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 const MUTEX_TIMEOUT: Duration = Duration::from_millis(500);
@@ -30,6 +33,7 @@ pub struct PawnIoSmbusBackend {
     mutex: SmbusMutex,
     sticks: Vec<EneStickHandle>,
     stick_infos: Vec<StickInfo>,
+    in_direct_mode: AtomicBool,
 }
 
 impl PawnIoSmbusBackend {
@@ -70,6 +74,7 @@ impl PawnIoSmbusBackend {
             mutex,
             sticks,
             stick_infos,
+            in_direct_mode: AtomicBool::new(false),
         })
     }
 
@@ -111,6 +116,7 @@ impl DramHal for PawnIoSmbusBackend {
 
     fn apply_hardware_effect(&self, cmd: &ResolvedHwCommand) -> Result<(), HalError> {
         let _guard = self.mutex.lock(MUTEX_TIMEOUT)?;
+        self.in_direct_mode.store(false, Ordering::Relaxed);
         let regs = EneConfigRegisters::from_hw_command(cmd);
         let strip = uniform_stick_colors(cmd.scaled_color);
         let color_bytes = encode_rbg_strip(&strip);
@@ -123,9 +129,6 @@ impl DramHal for PawnIoSmbusBackend {
                 self.write_ene_block(addr, stick.variant.effect_color_reg(), &color_bytes)?;
             }
             self.write_ene_byte(addr, REG_APPLY, APPLY_VAL)?;
-            if cmd.needs_sync {
-                let _ = self.write_ene_byte(addr, REG_SYNC, 0x01);
-            }
         }
         Ok(())
     }
@@ -133,31 +136,64 @@ impl DramHal for PawnIoSmbusBackend {
     fn apply_direct_frame(&self, frames: &[[Rgb; LEDS_PER_STICK]]) -> Result<(), HalError> {
         let _guard = self.mutex.lock(MUTEX_TIMEOUT)?;
         let regs = EneConfigRegisters::direct_mode();
+        let already_direct = self.in_direct_mode.load(Ordering::Relaxed);
 
-        for (i, stick) in self.sticks.iter().enumerate() {
-            let addr = stick.info.smbus_addr7;
-            let leds = frames
-                .get(i)
-                .copied()
-                .unwrap_or([Rgb::BLACK; LEDS_PER_STICK]);
-            let bytes = encode_rbg_strip(&leds);
-            self.write_ene_block(addr, REG_DIRECT, &regs.config_block())?;
-            self.write_ene_byte(addr, REG_BRIGHTNESS, regs.brightness_scale)?;
-            self.write_ene_block(addr, stick.variant.direct_color_reg(), &bytes)?;
-            self.write_ene_byte(addr, REG_APPLY, APPLY_VAL)?;
-        }
-        Ok(())
+        let res: Result<(), HalError> = (|| {
+            for (i, stick) in self.sticks.iter().enumerate() {
+                let addr = stick.info.smbus_addr7;
+                let leds = frames
+                    .get(i)
+                    .copied()
+                    .unwrap_or([Rgb::BLACK; LEDS_PER_STICK]);
+                let bytes = encode_rbg_strip(&leds);
+                if !already_direct {
+                    self.write_ene_block(addr, REG_DIRECT, &regs.config_block())?;
+                    self.write_ene_byte(addr, REG_BRIGHTNESS, regs.brightness_scale)?;
+                }
+                self.write_ene_block(addr, stick.variant.direct_color_reg(), &bytes)?;
+                self.write_ene_byte(addr, REG_APPLY, APPLY_VAL)?;
+            }
+            Ok(())
+        })();
+        self.in_direct_mode.store(res.is_ok(), Ordering::Relaxed);
+        res
     }
 
-    fn synchronize(&self, cmd: &ResolvedHwCommand, _base_ticks: u64) -> Result<(), HalError> {
+    fn synchronize(&self, cmd: &ResolvedHwCommand, elapsed_ms: f64) -> Result<bool, HalError> {
         if !cmd.needs_sync {
-            return Ok(());
+            return Ok(true);
         }
+        let mut stick_frames = Vec::with_capacity(self.sticks.len());
+        for (idx, stick) in self.sticks.iter().enumerate() {
+            let shift = cmd
+                .phase_shift_ticks
+                .saturating_mul(i32::try_from(idx).unwrap_or(0));
+            let Some(tick) = compute_sync_ticks(
+                cmd.hal_effect_id,
+                stick.info.led_count,
+                cmd.speed_i8,
+                cmd.direction,
+                shift,
+                elapsed_ms,
+            ) else {
+                return Ok(false);
+            };
+            let Some(frame_idx) = compute_sync_frame_index(
+                cmd.hal_effect_id,
+                stick.info.led_count,
+                cmd.direction,
+                tick,
+            ) else {
+                return Ok(false);
+            };
+            stick_frames.push((stick.info.smbus_addr7, frame_idx));
+        }
+
         let _guard = self.mutex.lock(MUTEX_TIMEOUT)?;
-        for stick in &self.sticks {
-            self.write_ene_byte(stick.info.smbus_addr7, REG_SYNC, 0x01)?;
+        for (addr, frame_idx) in stick_frames {
+            self.write_ene_byte(addr, REG_SYNC, frame_idx)?;
         }
-        Ok(())
+        Ok(true)
     }
 
     fn save_to_flash(&self) -> Result<(), HalError> {

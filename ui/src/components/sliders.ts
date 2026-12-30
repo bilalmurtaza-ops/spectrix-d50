@@ -6,6 +6,7 @@ export interface SliderOptions {
   unit?: string;
   value: number;
   snappedSteps?: number[];
+  stepLabels?: Record<number, string>;
   disabled?: boolean;
   onInput: (val: number) => void;
   onCommit: (val: number) => void;
@@ -22,9 +23,13 @@ export function createXpgSlider(opts: SliderOptions): SliderHandle {
   wrap.className = "xpg-slider-group";
   if (opts.disabled) wrap.classList.add("is-disabled");
 
-  const title = document.createElement("div");
-  title.className = "mini-title";
-  title.textContent = opts.label;
+  const header = document.createElement("div");
+  header.className = "mini-title slider-title-row";
+  const titleText = document.createElement("span");
+  titleText.textContent = opts.label;
+  const badge = document.createElement("span");
+  badge.className = "slider-tier-badge";
+  header.append(titleText, badge);
 
   const pillTrack = document.createElement("div");
   pillTrack.className = "slider-wrap";
@@ -63,7 +68,7 @@ export function createXpgSlider(opts: SliderOptions): SliderHandle {
   bounds.append(minLbl, maxLbl);
 
   pillTrack.append(pill, trackBox, bounds);
-  wrap.append(title, pillTrack);
+  wrap.append(header, pillTrack);
 
   let current = opts.value;
 
@@ -91,6 +96,9 @@ export function createXpgSlider(opts: SliderOptions): SliderHandle {
     const span = Math.max(1, opts.max - opts.min);
     const ratio = (current - opts.min) / span;
     pill.style.left = `${ratio * 238 - 14}px`;
+    const tier = opts.stepLabels?.[current];
+    badge.textContent = tier ?? "";
+    badge.style.display = tier ? "inline-flex" : "none";
   };
 
   range.addEventListener("input", () => {

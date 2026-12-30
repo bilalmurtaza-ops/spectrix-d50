@@ -14,7 +14,7 @@ pub fn render_canvas_frame(
     } else {
         &cfg.palette
     };
-    let speed_factor = 0.25 + (f64::from(cfg.speed.clamp(1, 100)) / 100.0) * 2.25;
+    let speed_factor = 0.25 + (f64::from(cfg.speed.clamp(1, 100)) / 100.0) * 1.50;
     let t = t_secs * speed_factor;
     let bw = (f32::from(cfg.bandwidth.max(10)) / 50.0).clamp(0.2, 4.0);
 
@@ -37,9 +37,9 @@ pub fn render_canvas_frame(
                 CanvasMode::PerLedStatic => {
                     cfg.per_led.get(flat_idx).copied().unwrap_or(Rgb::CRIMSON)
                 }
-                CanvasMode::ColorCycle => Rgb::sample_gradient_cycle(stops, (t * 0.25) as f32),
+                CanvasMode::ColorCycle => Rgb::sample_gradient_cycle(stops, (t * 0.14) as f32),
                 CanvasMode::Breathing => {
-                    let phase = (t * 0.5) as f32;
+                    let phase = (t * 0.22) as f32;
                     let cycle = phase.floor();
                     let env = 0.5 - 0.5 * ((phase - cycle) * TAU).cos();
                     let base = Rgb::sample_gradient_cycle(stops, cycle / stops.len().max(1) as f32);
@@ -48,26 +48,26 @@ pub fn render_canvas_frame(
                 CanvasMode::ColorWave => {
                     let rad = f32::from(cfg.angle).to_radians();
                     let proj = x * rad.cos() + y * rad.sin();
-                    let u = proj * 0.35 / bw - (t * 0.45) as f32;
+                    let u = proj * 0.35 / bw - (t * 0.22) as f32;
                     Rgb::sample_gradient_cycle(stops, u)
                 }
                 CanvasMode::Ripple => {
                     let dist = x.hypot(y);
-                    let u = dist * 0.5 / bw - (t * 0.65) as f32;
+                    let u = dist * 0.5 / bw - (t * 0.32) as f32;
                     Rgb::sample_gradient_cycle(stops, u)
                 }
                 CanvasMode::Fire => {
                     let rise = ((LEDS_PER_STICK - 1 - led) as f32) / (LEDS_PER_STICK - 1) as f32;
                     let s = stick as f32;
-                    let flicker = 0.55
-                        + 0.25 * ((t as f32 * 7.3 + s * 2.1 + rise * 4.5).sin())
-                        + 0.20 * ((t as f32 * 13.7 - s * 1.4 + rise * 8.1).cos());
+                    let flicker = 0.58
+                        + 0.24 * ((t as f32 * 2.2 + s * 2.1 + rise * 4.5).sin())
+                        + 0.18 * ((t as f32 * 3.9 - s * 1.4 + rise * 6.5).cos());
                     let heat = ((1.0 - rise * 0.72) * flicker).clamp(0.0, 1.0);
                     fire_ramp(heat)
                 }
                 CanvasMode::Rain => {
                     // Two deterministic droplet columns sliding top -> bottom at staggered offsets.
-                    let col_phase = (t as f32 * 1.15 + stick as f32 * 0.47).fract();
+                    let col_phase = (t as f32 * 0.55 + stick as f32 * 0.47).fract();
                     let drop_y = col_phase * (LEDS_PER_STICK as f32 + 3.0);
                     let dist = (led as f32) - drop_y;
                     let intensity = if (-3.0..=0.6).contains(&dist) {
@@ -79,11 +79,11 @@ pub fn render_canvas_frame(
                     Rgb::BLACK.lerp(drop_color, intensity)
                 }
                 CanvasMode::Reactive => {
-                    let pulse_t = (t as f32 * 0.9).fract();
+                    let pulse_t = (t as f32 * 0.45).fract();
                     let wave_pos = pulse_t * 2.4 - 1.2;
                     let d = (y - wave_pos).abs();
                     let intensity = (1.0 - d * 1.4).clamp(0.0, 1.0);
-                    let base = Rgb::sample_gradient_cycle(stops, (t * 0.2) as f32);
+                    let base = Rgb::sample_gradient_cycle(stops, (t * 0.12) as f32);
                     Rgb::BLACK.lerp(base, intensity)
                 }
                 CanvasMode::AudioReactive => {

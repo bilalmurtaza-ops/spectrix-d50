@@ -11,6 +11,7 @@ pub struct MockState {
     pub hw_commands: Vec<ResolvedHwCommand>,
     pub direct_frames: Vec<Vec<[Rgb; LEDS_PER_STICK]>>,
     pub sync_calls: usize,
+    pub sync_elapsed_ms: Vec<f64>,
     pub flash_saves: usize,
 }
 
@@ -85,9 +86,11 @@ impl DramHal for MockBackend {
         Ok(())
     }
 
-    fn synchronize(&self, _cmd: &ResolvedHwCommand, _base_ticks: u64) -> Result<(), HalError> {
-        self.state.lock().expect("mock mutex poisoned").sync_calls += 1;
-        Ok(())
+    fn synchronize(&self, _cmd: &ResolvedHwCommand, elapsed_ms: f64) -> Result<bool, HalError> {
+        let mut guard = self.state.lock().expect("mock mutex poisoned");
+        guard.sync_calls += 1;
+        guard.sync_elapsed_ms.push(elapsed_ms);
+        Ok(true)
     }
 
     fn save_to_flash(&self) -> Result<(), HalError> {

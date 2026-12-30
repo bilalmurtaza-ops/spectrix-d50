@@ -1141,3 +1141,195 @@ body {
   justify-content: flex-end;
   border-top: 1px solid #2e2e33;
 }
+
+/* Speed Tier Badge & Mode Safety Note */
+.slider-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 250px;
+}
+
+.slider-tier-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #e6e6e6;
+  background: #2b2b2f;
+  border: 1px solid #45454c;
+  padding: 1px 7px;
+  border-radius: 4px;
+}
+
+.mode-safety-note {
+  width: 245px;
+  margin-top: 8px;
+  padding: 6px 9px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #f3c87a;
+  background: rgba(243, 200, 122, 0.08);
+  border-left: 2px solid #f3c87a;
+}
+
+/* Visual Direction Controls (Compass + 3-Way Segmented Bar) */
+.direction-wrap {
+  width: 250px;
+  margin: 8px 0 6px;
+}
+
+.direction-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 250px;
+}
+
+.direction-active-badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: #d6d6d6;
+}
+
+.compass-container {
+  margin-top: 6px;
+}
+
+.compass-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(3, 36px);
+  gap: 5px;
+}
+
+.compass-btn {
+  background: var(--bg-ctrl);
+  border: 1px solid #48484f;
+  color: #cccccc;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.compass-btn:hover {
+  background: var(--bg-ctrl-hover);
+  color: #ffffff;
+  border-color: #777777;
+}
+
+.compass-btn.is-active {
+  background: var(--xpg-crimson);
+  border-color: #ff4764;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.compass-center {
+  background: #1b1b1e;
+  border: 1px solid #2e2e33;
+  color: #888888;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+.linear-dir-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  width: 250px;
+  margin-top: 6px;
+}
+
+.linear-dir-btn {
+  background: var(--bg-ctrl);
+  border: 1px solid #48484f;
+  color: #cccccc;
+  padding: 7px 4px;
+  font-size: 11px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.linear-dir-btn:hover {
+  background: var(--bg-ctrl-hover);
+  color: #ffffff;
+}
+
+.linear-dir-btn.is-active {
+  background: var(--xpg-crimson);
+  border-color: #ff4764;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.dir-glyph {
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* Canvas Wave Angle Quick Strip */
+.angle-quick-row {
+  display: grid;
+  grid-template-columns: repeat(8, 28px);
+  gap: 4px;
+  margin: 4px 0 10px;
+}
+
+.angle-quick-btn {
+  height: 26px;
+  background: var(--bg-ctrl);
+  border: 1px solid #48484f;
+  color: #cccccc;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.angle-quick-btn:hover {
+  background: var(--bg-ctrl-hover);
+  color: #ffffff;
+}
+
+.angle-quick-btn.is-active {
+  background: var(--xpg-crimson);
+  border-color: #ff4764;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+/* Flash Save Confirmation Modal */
+.flash-confirm-dialog {
+  width: 440px;
+}
+
+.confirm-copy {
+  margin: 0;
+  color: #dddddd;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.confirm-subcopy {
+  margin: 0;
+  color: #9e9e9e;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.confirm-footer {
+  gap: 10px;
+}
