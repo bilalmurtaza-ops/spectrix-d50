@@ -155,24 +155,24 @@ enum ActiveState {
 }
 
 struct WorkerTracker {
-    last_hw_cmd: Option<ResolvedHwCommand>,
-    last_hw_apply: Option<Instant>,
-    last_direct_frame: Option<[[Rgb; LEDS_PER_STICK]; 2]>,
-    last_flash_save: Option<Instant>,
+    hw_cmd: Option<ResolvedHwCommand>,
+    hw_applied_at: Option<Instant>,
+    direct_frame: Option<[[Rgb; LEDS_PER_STICK]; 2]>,
+    flash_saved_at: Option<Instant>,
 }
 
 impl WorkerTracker {
     const fn new() -> Self {
         Self {
-            last_hw_cmd: None,
-            last_hw_apply: None,
-            last_direct_frame: None,
-            last_flash_save: None,
+            hw_cmd: None,
+            hw_applied_at: None,
+            direct_frame: None,
+            flash_saved_at: None,
         }
     }
 
     fn save_flash(&mut self, hal: &dyn DramHal) -> Result<(), HalError> {
-        if let Some(prev) = self.last_flash_save {
+        if let Some(prev) = self.flash_saved_at {
             if prev.elapsed() < Duration::from_millis(FLASH_SAVE_COOLDOWN_MS) {
                 return Err(HalError::Unsupported(
                     "Flash Save cooldown active (wait 5 seconds between EEPROM writes)",
@@ -181,7 +181,7 @@ impl WorkerTracker {
         }
         let res = hal.save_to_flash();
         if res.is_ok() {
-            self.last_flash_save = Some(Instant::now());
+            self.flash_saved_at = Some(Instant::now());
         }
         res
     }
@@ -318,18 +318,18 @@ fn worker_loop(
                 }
 
                 let period = Duration::from_millis(1000 / DIRECT_FPS);
-                if tracker.last_direct_frame == Some(frame) {
+                if tracker.direct_frame == Some(frame) {
                     *consecutive_errors = 0;
                     advance_deadline(next_deadline, period);
                 } else {
                     match hal.apply_direct_frame(&frame) {
                         Ok(()) => {
-                            tracker.last_direct_frame = Some(frame);
+                            tracker.direct_frame = Some(frame);
                             *consecutive_errors = 0;
                             advance_deadline(next_deadline, period);
                         }
                         Err(err) => {
-                            tracker.last_direct_frame = None;
+                            tracker.direct_frame = None;
                             *consecutive_errors = consecutive_errors.saturating_add(1);
                             if *consecutive_errors == 1 {
                                 tracing::warn!("direct frame write error: {err}");
@@ -374,30 +374,30 @@ fn activate_mode(
     match mode {
         LightingMode::Hardware(hw) => {
             audio.stop();
-            tracker.last_direct_frame = None;
+            tracker.direct_frame = None;
             let resolved = resolve_hardware_command(hw);
             update_hw_preview(hw, preview);
 
-            if tracker.last_hw_cmd == Some(resolved) {
+            if tracker.hw_cmd == Some(resolved) {
                 return None;
             }
 
-            if let Some(prev) = tracker.last_hw_apply {
+            if let Some(prev) = tracker.hw_applied_at {
                 let min_gap = Duration::from_millis(MIN_HW_APPLY_INTERVAL_MS);
                 let elapsed = prev.elapsed();
                 if elapsed < min_gap {
-                    thread::sleep(min_gap - elapsed);
+                    thread::sleep(min_gap.saturating_sub(elapsed));
                 }
             }
 
             match hal.apply_hardware_effect(&resolved) {
-                Ok(()) => tracker.last_hw_cmd = Some(resolved),
+                Ok(()) => tracker.hw_cmd = Some(resolved),
                 Err(err) => {
-                    tracker.last_hw_cmd = None;
+                    tracker.hw_cmd = None;
                     tracing::warn!("failed applying hardware mode {:?}: {err}", hw.mode);
                 }
             }
-            tracker.last_hw_apply = Some(Instant::now());
+            tracker.hw_applied_at = Some(Instant::now());
 
             if resolved.needs_sync {
                 Some(ActiveState::Syncing(SyncState {
@@ -412,7 +412,7 @@ fn activate_mode(
             }
         }
         LightingMode::Canvas(canvas) => {
-            tracker.last_hw_cmd = None;
+            tracker.hw_cmd = None;
             if canvas.mode == CanvasMode::AudioReactive {
                 audio.start();
             } else {
@@ -428,11 +428,11 @@ fn activate_mode(
             if let Ok(mut guard) = preview.lock() {
                 *guard = frame;
             }
-            if tracker.last_direct_frame != Some(frame) {
+            if tracker.direct_frame != Some(frame) {
                 match hal.apply_direct_frame(&frame) {
-                    Ok(()) => tracker.last_direct_frame = Some(frame),
+                    Ok(()) => tracker.direct_frame = Some(frame),
                     Err(err) => {
-                        tracker.last_direct_frame = None;
+                        tracker.direct_frame = None;
                         tracing::warn!("failed applying canvas frame: {err}");
                     }
                 }
@@ -648,7 +648,7 @@ mod tests {
         assert_eq!(calls.len(), 2, "expected initial + 300 ms retry: {calls:?}");
         assert!(calls[0] >= 70.0, "must wait past dead-zone: {calls:?}");
         assert!(
-            calls[1] - calls[0] >= 250.0 && calls[1] - calls[0] < 500.0,
+            (250.0..500.0).contains(&(calls[1] - calls[0])),
             "second sync should fire after ~300 ms retry: {calls:?}"
         );
     }
