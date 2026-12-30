@@ -379,14 +379,14 @@ fn sync_com(
     infos: &[StickInfo],
     cmd: &ResolvedHwCommand,
     elapsed_ms: f64,
-    ticks: &mut Vec<u64>,
+    tick_buf: &mut Vec<u64>,
 ) -> Result<bool, HalError> {
-    ticks.clear();
+    tick_buf.clear();
     for (idx, info) in infos.iter().enumerate() {
         let shift = cmd
             .phase_shift_ticks
             .saturating_mul(i32::try_from(idx).unwrap_or(0));
-        let Some(tick) = compute_sync_ticks(
+        let Some(computed) = compute_sync_ticks(
             cmd.hal_effect_id,
             info.led_count,
             cmd.speed_i8,
@@ -396,15 +396,15 @@ fn sync_com(
         ) else {
             return Ok(false);
         };
-        ticks.push(tick);
+        tick_buf.push(computed);
     }
 
     let mut all_synced = true;
-    for (dev, tick) in devs.iter().zip(ticks.iter().copied()) {
+    for (dev, &frame_tick) in devs.iter().zip(tick_buf.iter()) {
         // SAFETY: `IAacLedDevice::Synchronize` is vtable slot 5.
         let hr = unsafe {
             let fn_sync: FnSynchronize = dev.vtable_slot(5);
-            fn_sync(dev.0, cmd.hal_effect_id, tick)
+            fn_sync(dev.0, cmd.hal_effect_id, frame_tick)
         };
         if hr < 0 {
             let code = hr as u32;

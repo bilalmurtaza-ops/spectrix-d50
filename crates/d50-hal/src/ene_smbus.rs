@@ -138,7 +138,7 @@ impl DramHal for PawnIoSmbusBackend {
         let regs = EneConfigRegisters::direct_mode();
         let already_direct = self.in_direct_mode.load(Ordering::Relaxed);
 
-        let res: Result<(), HalError> = (|| {
+        let write_outcome: Result<(), HalError> = (|| {
             for (i, stick) in self.sticks.iter().enumerate() {
                 let addr = stick.info.smbus_addr7;
                 let leds = frames
@@ -155,8 +155,9 @@ impl DramHal for PawnIoSmbusBackend {
             }
             Ok(())
         })();
-        self.in_direct_mode.store(res.is_ok(), Ordering::Relaxed);
-        res
+        self.in_direct_mode
+            .store(write_outcome.is_ok(), Ordering::Relaxed);
+        write_outcome
     }
 
     fn synchronize(&self, cmd: &ResolvedHwCommand, elapsed_ms: f64) -> Result<bool, HalError> {
