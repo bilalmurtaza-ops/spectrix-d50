@@ -4,8 +4,8 @@ use crate::audio::AudioMonitor;
 use crate::direct_fx::render_canvas_frame;
 use d50_hal::{DramHal, HalCapabilities, HalError, StickInfo};
 use d50_protocol::{
-    resolve_hardware_command, CanvasConfig, CanvasMode, HardwareConfig, HardwareMode,
-    LightingMode, ResolvedHwCommand, Rgb, DIRECT_FPS, FLASH_SAVE_COOLDOWN_MS, LEDS_PER_STICK,
+    resolve_hardware_command, CanvasConfig, CanvasMode, HardwareConfig, HardwareMode, LightingMode,
+    ResolvedHwCommand, Rgb, DIRECT_FPS, FLASH_SAVE_COOLDOWN_MS, LEDS_PER_STICK,
     MIN_HW_APPLY_INTERVAL_MS, SYNC_INIT_MIN_WAIT_MS, SYNC_INTERVAL_MS, SYNC_RETRY_MS,
 };
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -196,8 +196,8 @@ fn worker_loop(
 ) {
     let mut audio = AudioMonitor::new();
     let mut tracker = WorkerTracker::new();
-    let mut state = activate_mode(hal, initial, &mut audio, preview, &mut tracker)
-        .unwrap_or(ActiveState::Idle);
+    let mut state =
+        activate_mode(hal, initial, &mut audio, preview, &mut tracker).unwrap_or(ActiveState::Idle);
 
     loop {
         let next_msg = match &state {
@@ -532,11 +532,7 @@ mod tests {
         fn apply_direct_frame(&self, _frames: &[[Rgb; LEDS_PER_STICK]]) -> Result<(), HalError> {
             Ok(())
         }
-        fn synchronize(
-            &self,
-            _cmd: &ResolvedHwCommand,
-            elapsed_ms: f64,
-        ) -> Result<bool, HalError> {
+        fn synchronize(&self, _cmd: &ResolvedHwCommand, elapsed_ms: f64) -> Result<bool, HalError> {
             self.calls.lock().unwrap().push(elapsed_ms);
             let mut list = self.outcomes.lock().unwrap();
             if list.is_empty() {
@@ -618,9 +614,11 @@ mod tests {
         };
         cfg.per_led[0] = Rgb::new(10, 20, 30);
 
-        let engine =
-            LightingEngine::start(Box::new(ArcHal(Arc::clone(&inner))), LightingMode::Canvas(cfg))
-                .unwrap();
+        let engine = LightingEngine::start(
+            Box::new(ArcHal(Arc::clone(&inner))),
+            LightingMode::Canvas(cfg),
+        )
+        .unwrap();
 
         thread::sleep(Duration::from_millis(140));
         drop(engine);
@@ -678,6 +676,10 @@ mod tests {
         drop(engine);
 
         let calls = hal.calls.lock().unwrap();
-        assert_eq!(calls.len(), 2, "expected backoff to suppress retries: {calls:?}");
+        assert_eq!(
+            calls.len(),
+            2,
+            "expected backoff to suppress retries: {calls:?}"
+        );
     }
 }
