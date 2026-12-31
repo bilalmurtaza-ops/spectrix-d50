@@ -5,6 +5,13 @@ import { createInfoPanel } from "./components/infoPanel";
 import { createLightingPanel } from "./components/lightingPanel";
 import { createSettingsModal } from "./components/settingsModal";
 import type { AppBootstrapState, CanvasConfig, HardwareConfig, LightingMode } from "./types";
+import {
+  ICON_CHEVRON_RIGHT,
+  ICON_CLOSE,
+  ICON_GEAR,
+  ICON_MINIMIZE,
+  ICON_MORE,
+} from "./utils/icons";
 
 type ActiveTab = "lighting" | "canvas" | "information";
 
@@ -45,26 +52,33 @@ function bootstrap() {
 
   const backendBadge = document.createElement("span");
   backendBadge.className = "backend-badge";
-  backendBadge.textContent = "Initializing...";
+  const backendDot = document.createElement("span");
+  backendDot.className = "backend-dot";
+  const backendText = document.createElement("span");
+  backendText.textContent = "Initializing...";
+  backendBadge.append(backendDot, backendText);
 
   const gearBtn = document.createElement("button");
   gearBtn.type = "button";
-  gearBtn.className = "icon-btn";
+  gearBtn.className = "icon-btn gear-btn";
   gearBtn.title = "Settings";
-  gearBtn.innerHTML = "&#9881;";
+  gearBtn.setAttribute("aria-label", "Settings");
+  gearBtn.innerHTML = ICON_GEAR;
 
   const minBtn = document.createElement("button");
   minBtn.type = "button";
   minBtn.className = "win-btn";
   minBtn.title = "Minimize";
-  minBtn.textContent = "—";
+  minBtn.setAttribute("aria-label", "Minimize");
+  minBtn.innerHTML = ICON_MINIMIZE;
   minBtn.addEventListener("click", () => void api.windowAction("minimize"));
 
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "win-btn win-close";
   closeBtn.title = "Minimize to Tray";
-  closeBtn.textContent = "×";
+  closeBtn.setAttribute("aria-label", "Minimize to Tray");
+  closeBtn.innerHTML = ICON_CLOSE;
   closeBtn.addEventListener("click", () => void api.windowAction("close"));
 
   rightControls.append(backendBadge, gearBtn, minBtn, closeBtn);
@@ -115,7 +129,9 @@ function bootstrap() {
   const moreBtn = document.createElement("button");
   moreBtn.type = "button";
   moreBtn.className = "profile-more-btn";
-  moreBtn.textContent = "•••";
+  moreBtn.title = "Profile Options";
+  moreBtn.setAttribute("aria-label", "Profile Options");
+  moreBtn.innerHTML = ICON_MORE;
 
   const profileMenu = document.createElement("div");
   profileMenu.className = "profile-menu";
@@ -222,14 +238,14 @@ function bootstrap() {
   syncStateBadge.textContent = "OFF";
   const syncCanvasBtn = document.createElement("span");
   syncCanvasBtn.className = "sync-canvas-btn";
-  syncCanvasBtn.textContent = "CANVAS ▸";
+  syncCanvasBtn.innerHTML = `<span>CANVAS</span>${ICON_CHEVRON_RIGHT}`;
   syncPill.append(syncLbl, syncStateBadge, syncCanvasBtn);
 
   syncPill.addEventListener("click", async (e) => {
     if (!state) return;
     const active = state.profiles.find((p) => p.id === state!.active_id);
     if (!active) return;
-    if ((e.target as HTMLElement).classList.contains("sync-canvas-btn")) {
+    if ((e.target as HTMLElement).closest(".sync-canvas-btn")) {
       setTab("canvas");
       if (active.lighting.kind === "hardware") {
         await commitMode({
@@ -438,8 +454,10 @@ function bootstrap() {
 
   function applyState(next: AppBootstrapState) {
     state = next;
-    backendBadge.textContent = next.hardware.backend_name;
-    backendBadge.classList.toggle("is-pawnio", next.hardware.backend_name.includes("PawnIO"));
+    const bName = next.hardware.backend_name;
+    backendText.textContent = bName;
+    backendBadge.classList.toggle("is-pawnio", bName.includes("PawnIO"));
+    backendBadge.classList.toggle("is-mock", bName.toLowerCase().includes("mock"));
     conflictBanner.style.display = next.hardware.xpg_prime_running ? "block" : "none";
 
     // Profile list

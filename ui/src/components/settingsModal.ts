@@ -1,4 +1,5 @@
 import type { AppSettings, BackendKind, DramHardwareSnapshot } from "../types";
+import { ICON_CLOSE } from "../utils/icons";
 
 export interface SettingsModalHandle {
   open(settings: AppSettings, hw: DramHardwareSnapshot): void;
@@ -21,8 +22,16 @@ export function createSettingsModal(
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "modal-close";
-  closeBtn.textContent = "×";
-  closeBtn.addEventListener("click", () => (backdrop.style.display = "none"));
+  closeBtn.setAttribute("aria-label", "Close");
+  closeBtn.innerHTML = ICON_CLOSE;
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    backdrop.style.display = "none";
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") close();
+  };
+  closeBtn.addEventListener("click", close);
   header.append(title, closeBtn);
 
   const body = document.createElement("div");
@@ -81,7 +90,7 @@ export function createSettingsModal(
   document.body.appendChild(backdrop);
 
   backdrop.addEventListener("click", (e) => {
-    if (e.target === backdrop) backdrop.style.display = "none";
+    if (e.target === backdrop) close();
   });
 
   applyBtn.addEventListener("click", () => {
@@ -90,7 +99,7 @@ export function createSettingsModal(
       start_with_windows: autostart.input.checked,
       start_minimized: minimized.input.checked,
     });
-    backdrop.style.display = "none";
+    close();
   });
 
   return {
@@ -125,6 +134,7 @@ export function createSettingsModal(
         statusCard.appendChild(line);
       }
 
+      document.addEventListener("keydown", onKey);
       backdrop.style.display = "flex";
     },
   };

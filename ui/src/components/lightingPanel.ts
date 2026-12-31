@@ -7,6 +7,7 @@ import type {
 } from "../types";
 import { createColorPicker } from "./colorPicker";
 import { createXpgSlider } from "./sliders";
+import { arrowSvg, ICON_BIDIR, ICON_CLOSE } from "../utils/icons";
 
 export interface LightingPanelCallbacks {
   onPreview: (cfg: HardwareConfig) => void;
@@ -46,7 +47,7 @@ type CompassCell =
   | {
       kind: "dir";
       value: WaveDirection;
-      arrow: string;
+      rotateDeg: number;
       shortLabel: string;
       tooltip: string;
     }
@@ -56,28 +57,28 @@ const COMPASS_CELLS: CompassCell[] = [
   {
     kind: "dir",
     value: "upper_left",
-    arrow: "↖",
+    rotateDeg: -45,
     shortLabel: "Upper Left",
     tooltip: "Bottom right to upper left",
   },
   {
     kind: "dir",
     value: "upward",
-    arrow: "↑",
+    rotateDeg: 0,
     shortLabel: "Upward",
     tooltip: "Upward (bottom to top)",
   },
   {
     kind: "dir",
     value: "upper_right",
-    arrow: "↗",
+    rotateDeg: 45,
     shortLabel: "Upper Right",
     tooltip: "Bottom left to upper right",
   },
   {
     kind: "dir",
     value: "right_to_left",
-    arrow: "←",
+    rotateDeg: -90,
     shortLabel: "Right → Left",
     tooltip: "Right to Left across DIMMs",
   },
@@ -85,37 +86,37 @@ const COMPASS_CELLS: CompassCell[] = [
   {
     kind: "dir",
     value: "left_to_right",
-    arrow: "→",
+    rotateDeg: 90,
     shortLabel: "Left → Right",
     tooltip: "Left to Right across DIMMs",
   },
   {
     kind: "dir",
     value: "lower_left",
-    arrow: "↙",
+    rotateDeg: -135,
     shortLabel: "Lower Left",
     tooltip: "Upper right to bottom left",
   },
   {
     kind: "dir",
     value: "downward",
-    arrow: "↓",
+    rotateDeg: 180,
     shortLabel: "Downward",
     tooltip: "Downward (top to bottom)",
   },
   {
     kind: "dir",
     value: "lower_right",
-    arrow: "↘",
+    rotateDeg: 135,
     shortLabel: "Lower Right",
     tooltip: "Upper left to bottom right",
   },
 ];
 
-const LINEAR_DIRECTIONS: Array<{ value: LinearDirection; label: string; icon: string }> = [
-  { value: "default", label: "Default", icon: "↓" },
-  { value: "opposite", label: "Opposite", icon: "↑" },
-  { value: "back_and_forth", label: "Back & Forth", icon: "⇅" },
+const LINEAR_DIRECTIONS: Array<{ value: LinearDirection; label: string; iconHtml: string }> = [
+  { value: "default", label: "Default", iconHtml: arrowSvg(180, 12) },
+  { value: "opposite", label: "Opposite", iconHtml: arrowSvg(0, 12) },
+  { value: "back_and_forth", label: "Back & Forth", iconHtml: ICON_BIDIR },
 ];
 
 export function createLightingPanel(callbacks: LightingPanelCallbacks): LightingPanelHandle {
@@ -229,7 +230,7 @@ export function createLightingPanel(callbacks: LightingPanelCallbacks): Lighting
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "compass-btn";
-    btn.textContent = cell.arrow;
+    btn.innerHTML = arrowSvg(cell.rotateDeg, 15);
     btn.title = `${cell.shortLabel} (${cell.tooltip})`;
     btn.setAttribute("aria-label", cell.shortLabel);
     btn.addEventListener("click", () => {
@@ -249,7 +250,7 @@ export function createLightingPanel(callbacks: LightingPanelCallbacks): Lighting
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "linear-dir-btn";
-    btn.innerHTML = `<span class="dir-glyph">${d.icon}</span><span>${d.label}</span>`;
+    btn.innerHTML = `<span class="dir-glyph">${d.iconHtml}</span><span>${d.label}</span>`;
     btn.addEventListener("click", () => {
       current = { ...current, linear_direction: d.value };
       syncDirectionSelection();
@@ -310,7 +311,8 @@ export function createLightingPanel(callbacks: LightingPanelCallbacks): Lighting
     const closeX = document.createElement("button");
     closeX.type = "button";
     closeX.className = "modal-close";
-    closeX.textContent = "×";
+    closeX.setAttribute("aria-label", "Close");
+    closeX.innerHTML = ICON_CLOSE;
     header.append(h2, closeX);
 
     const body = document.createElement("div");

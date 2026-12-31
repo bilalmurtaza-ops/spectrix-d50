@@ -1,5 +1,6 @@
 import { SPECTRUM_STOPS, type CanvasConfig, type CanvasMode, type Rgb } from "../types";
 import { hexToRgb, rgbCss, rgbToHex } from "../utils/color";
+import { arrowSvg, ICON_CLOSE } from "../utils/icons";
 import { createXpgSlider } from "./sliders";
 
 export interface CanvasPanelCallbacks {
@@ -184,15 +185,15 @@ export function createCanvasPanel(callbacks: CanvasPanelCallbacks): CanvasPanelH
     },
   });
 
-  const ANGLE_PRESETS: Array<{ arrow: string; deg: number; label: string }> = [
-    { arrow: "←", deg: 180, label: "Right to Left (180°)" },
-    { arrow: "→", deg: 0, label: "Left to Right (0°)" },
-    { arrow: "↑", deg: 90, label: "Upward (90°)" },
-    { arrow: "↓", deg: 270, label: "Downward (270°)" },
-    { arrow: "↖", deg: 135, label: "Upper Left (135°)" },
-    { arrow: "↗", deg: 45, label: "Upper Right (45°)" },
-    { arrow: "↙", deg: 225, label: "Lower Left (225°)" },
-    { arrow: "↘", deg: 315, label: "Lower Right (315°)" },
+  const ANGLE_PRESETS: Array<{ rotateDeg: number; deg: number; label: string }> = [
+    { rotateDeg: -90, deg: 180, label: "Right to Left (180°)" },
+    { rotateDeg: 90, deg: 0, label: "Left to Right (0°)" },
+    { rotateDeg: 0, deg: 90, label: "Upward (90°)" },
+    { rotateDeg: 180, deg: 270, label: "Downward (270°)" },
+    { rotateDeg: -45, deg: 135, label: "Upper Left (135°)" },
+    { rotateDeg: 45, deg: 45, label: "Upper Right (45°)" },
+    { rotateDeg: -135, deg: 225, label: "Lower Left (225°)" },
+    { rotateDeg: 135, deg: 315, label: "Lower Right (315°)" },
   ];
 
   const angleQuickRow = document.createElement("div");
@@ -202,7 +203,7 @@ export function createCanvasPanel(callbacks: CanvasPanelCallbacks): CanvasPanelH
     const b = document.createElement("button");
     b.type = "button";
     b.className = "angle-quick-btn";
-    b.textContent = preset.arrow;
+    b.innerHTML = arrowSvg(preset.rotateDeg, 12);
     b.title = preset.label;
     b.setAttribute("aria-label", preset.label);
     b.addEventListener("click", () => {
@@ -349,7 +350,8 @@ export function createCanvasPanel(callbacks: CanvasPanelCallbacks): CanvasPanelH
         const rm = document.createElement("button");
         rm.type = "button";
         rm.className = "stop-rm";
-        rm.textContent = "×";
+        rm.setAttribute("aria-label", "Remove color stop");
+        rm.innerHTML = ICON_CLOSE;
         rm.addEventListener("click", () => {
           const next = current.palette.filter((_, i) => i !== idx);
           current = { ...current, palette: next };

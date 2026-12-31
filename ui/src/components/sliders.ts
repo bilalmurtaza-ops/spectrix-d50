@@ -95,7 +95,10 @@ export function createXpgSlider(opts: SliderOptions): SliderHandle {
     numInput.value = String(current);
     const span = Math.max(1, opts.max - opts.min);
     const ratio = (current - opts.min) / span;
-    pill.style.left = `${ratio * 238 - 14}px`;
+    const pct = ratio * 100;
+    // Align floating pill arrow dead-center over the 12px circular slider thumb.
+    pill.style.left = `calc(${pct}% + ${6 - ratio * 12}px)`;
+    range.style.background = `linear-gradient(to right, var(--xpg-crimson) 0%, var(--xpg-crimson) ${pct}%, #4c4c52 ${pct}%, #4c4c52 100%)`;
     const tier = opts.stepLabels?.[current];
     badge.textContent = tier ?? "";
     badge.style.display = tier ? "inline-flex" : "none";
