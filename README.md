@@ -1,5 +1,11 @@
 # SPECTRIX D50 Controller
 
+[![CI](https://github.com/bilalmurtaza-ops/spectrix-d50/actions/workflows/ci.yml/badge.svg)](https://github.com/bilalmurtaza-ops/spectrix-d50/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/bilalmurtaza-ops/spectrix-d50?style=flat-square&color=dc2626)](https://github.com/bilalmurtaza-ops/spectrix-d50/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D4?style=flat-square)](#)
+[![Rust](https://img.shields.io/badge/Built%20with-Rust%20%2B%20WebView2-000000?style=flat-square&logo=rust)](#)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
+
 An ultra-lightweight, zero-telemetry Rust + WebView2 controller engineered specifically for **ADATA XPG SPECTRIX D50 DDR4 RGB** memory modules (`AX4U36008G18I-BT50` / dual 8-LED ENE Aura controllers).
 
 Built as a clean-room architectural replacement after a deep binary and Electron audit of XPG Prime v1.8.0.0 (`1,005.72 MB` on disk across install + AppData + HAL files), preserving the signature dark-crimson XPG Prime desktop aesthetic while eliminating cloud login gates, Google Analytics telemetry, background wallpapers, unrelated peripheral drivers, and continuous SMBus polling bugs.
